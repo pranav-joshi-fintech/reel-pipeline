@@ -1,0 +1,7 @@
+Drop your clips (facecam + screen recording, or just one) in this folder and write what you want here, plainly.
+
+Example:
+Explaining what DrRacket is, for first-year CS students. Fast and confident.
+Start after my countdown, cut the end where I stop recording.
+Screen on top, me on the bottom. Highlight "Racket" and "functional programming".
+No music.
