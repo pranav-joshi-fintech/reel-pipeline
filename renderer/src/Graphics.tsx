@@ -3,6 +3,7 @@ import {useCurrentFrame} from 'remotion';
 import {evolvePath} from '@remotion/paths';
 import {easeOut} from './anim';
 import type {Graphic, Theme} from './types';
+import {BrowserWindow, MediaCard} from './Media';
 
 const reveal = (frame: number, at: number, dur = 9) => easeOut(Math.min(1, Math.max(0, (frame - at) / dur)));
 
@@ -46,6 +47,17 @@ export const GraphicView: React.FC<{g: Graphic; theme: Theme; w: number; h: numb
 	const B = h > 1500 ? 560 : 0;
 	const area: React.CSSProperties = {position: 'absolute', left: 0, right: 0, top: T, bottom: B};
 	const body = {fontFamily: theme.captionStyle !== 'bold' ? 'Inter, "Segoe UI", sans-serif' : '"Segoe UI", system-ui, sans-serif', fontWeight: 600 as const};
+	if (g.kind === 'browser' || g.kind === 'media') {
+		return (
+			<Backdrop theme={theme} opacity={opacity}>
+				{g.kind === 'browser' ? (
+					<BrowserWindow g={g} theme={theme} w={w} h={h} top={T} bottom={B} />
+				) : (
+					<MediaCard g={g} theme={theme} w={w} h={h} top={T} bottom={B} />
+				)}
+			</Backdrop>
+		);
+	}
 	if (g.kind === 'statement') {
 		const r = reveal(frame, g.at, 10);
 		return (

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 CRAFT = """\
@@ -29,7 +30,21 @@ Visual rhythm (the thing that separates edited from raw)
 - Keyword pops: 1-4 words, the core term or number, at most one every ~5 s, only on genuinely key moments.
 - No face clip? Use only screen and graphic layouts. No screen clip? Only face, graphic and splitgraphic.
 - Graphics: only when they add something (a process with steps, a comparison, a definition, rewritten code that is too small on screen). Nodes/items appear exactly on the word that names them (their "at"). A graphic stays >= 3 s.
-- Captions: on by default, 2-3 words, sentence case. Mark the 1 most important word of a sentence in "emphasis" (not every sentence, never more than ~1 per 3 s).
+- Captions: on by default, sentence case. Mark the 1 most important word of a sentence in "emphasis" (not every sentence, never more than ~1 per 3 s).
+  Edit captions per beat like a video-essay editor, not one fixed rhythm (the compiler picks sensible beats itself;
+  set caption_beats only where you want a specific effect): "hold" a short line that should land (a punchline, a
+  number, a turn) so the whole line stays; "word" for one word alone on a beat; "stack" when the speaker rushes
+  through a lot (a list, a pile of worries, overwhelming detail) so the text keeps piling up until it fills the
+  frame; "phrase" (2-3 words) for everything else. Mark throwaway qualifiers / parentheticals as "asides" (drawn
+  smaller and quieter). Variety with intent; never gimmicks, never emoji.
+- Websites: when the speaker names a site or product page (see "Websites mentioned"), SHOW it: a browser graphic with
+  the exact URL (layout splitgraphic while they talk about it, or graphic for a moment on its own). The real site is
+  recorded in a browser (it types the URL, loads, scrolls). Keep it on screen >= 2.5 s.
+- Inserts: picture / GIF / clip files in the job's inserts/ folder (a meme, a screenshot) can be shown with a media
+  graphic {id, kind: "media", file, caption?, at}. Use them where they add a beat of humour or a reaction, sparingly
+  (at most one per ~15 s), for 1-2.5 s.
+- The first cut away from the full-frame face is done for you as a transition (the face shrinks into a bubble / its
+  half while the content grows in). Plan the shot as usual.
 - Taste: fewer, better effects. Every overlay must be tied to a spoken word. No gimmicks.
 """
 
@@ -49,6 +64,8 @@ FORMAT = """\
   compare {title, left:{title, items:[{text,at}]}, right:{title, items}}
   statement {text, sub, at}
   code {title, lines:[...], highlight:[{line (1-based), at}], at}
+  browser {url, title?, at}  (a real website, recorded live)
+  media {file: "inserts/<name>", caption?, at}  (a meme / GIF / picture / clip from the inserts folder)
   All `at` values are word indices. Labels short (<= 4 words per node, <= 7 per list item).
 - emphasis: [word indices] shown in the accent colour in captions.
 - replacements: {"misheard": "Correct"} for transcription errors of names/terms (single words, as transcribed), applied
@@ -56,8 +73,23 @@ FORMAT = """\
   {"21": "init", "22": ""}). Use the index form whenever the misheard word is also a normal word elsewhere.
 - caption_style: "clean" (default: white sans, 1-2 words, emphasis words set in a serif italic; tasteful) or "bold"
   (outlined, coloured active word; only for high-energy / meme content or if the instructions ask).
+- caption_beats: [{from, to, mode: phrase|word|hold|stack}] word index ranges, only where you want a specific caption
+  effect (unlisted words are captioned automatically). asides: [{from, to}] quieter, smaller words.
 - captions: {enabled, words (1-4), upper}; accent: hex colour; music: a filename from the folder or ""; music_db (-28..-20); sfx: true/false; face_on: bottom|top.
 """
+
+
+SITE = re.compile(r"\b((?:https?://)?(?:[a-z0-9-]+\.)*[a-z0-9-]{2,}\s?\.\s?(?:com|io|dev|ai|app|org|net|co|so|gg|tv|xyz|me|sh)\b(?:/[\w./-]*)?)", re.I)
+
+
+def websites(text: str) -> list[str]:
+    """Domains named in the speech or the instructions ("learnzero .com" as transcribed counts too)."""
+    out = []
+    for m in SITE.finditer(text):
+        d = re.sub(r"\s+", "", m.group(1)).rstrip(".,").lower()
+        if d not in out:
+            out.append(d)
+    return out
 
 
 def transcript_lines(words: list[dict]) -> str:
@@ -126,6 +158,9 @@ def build_brief(job: Path, instructions: str, clips: list[dict], words: list[dic
     ]
     if face_sheet:
         parts.append(f"Facecam contact sheet: {face_sheet}")
+    sites = websites(" ".join(w["w"] for w in words) + " " + instructions)
+    if sites:
+        parts.append("Websites mentioned (transcription may garble them; trust the instructions' spelling): " + ", ".join(sites))
     parts.append("\n## Transcript (index:word; [time] at phrase start; '?' = uncertain transcription)\n" + transcript_lines(words))
     if ocr and screen:
         parts.append("\n## Screen recording timeline (times are on the transcript clock). Look at the keyframe images with the "

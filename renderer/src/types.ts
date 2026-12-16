@@ -23,8 +23,15 @@ export type LayoutKey = {f: number; layout: LayoutName; dur: number; graphic?: s
 // One contiguous piece of source time (a cut). Every source plays from srcStart (seconds) at `from`.
 export type Segment = {from: number; to: number; starts: Record<string, number>; punch: number};
 
-export type CapWord = {text: string; from: number; to: number; key?: boolean};
-export type CapPage = {from: number; to: number; y: number; words: CapWord[]};
+// tone: key = serif italic, larger; aside = smaller and quieter (a parenthetical, a mumbled qualifier)
+export type CapWord = {text: string; from: number; to: number; key?: boolean; tone?: 'aside'};
+// How a beat of speech is captioned (chosen per phrase, like an editor would):
+//   phrase: a few words at a time (the default rhythm)
+//   word:   one word alone, big (a punch on a beat)
+//   hold:   the whole line builds word by word and stays (impact: let it land)
+//   stack:  text keeps piling up and fills `region` (overwhelm, lists, a rush of information); older words dim
+export type CapMode = 'phrase' | 'word' | 'hold' | 'stack';
+export type CapPage = {from: number; to: number; y: number; words: CapWord[]; mode?: CapMode; size?: number; region?: Rect; align?: 'center' | 'left'};
 
 export type FlowNode = {id: string; label: string; at: number; icon?: string};
 export type Graphic =
@@ -32,7 +39,11 @@ export type Graphic =
 	| {id: string; kind: 'list'; title: string; items: {text: string; at: number}[]; numbered?: boolean}
 	| {id: string; kind: 'compare'; title?: string; left: {title: string; items: {text: string; at: number}[]}; right: {title: string; items: {text: string; at: number}[]}}
 	| {id: string; kind: 'statement'; text: string; sub?: string; at: number}
-	| {id: string; kind: 'code'; title?: string; lang?: string; lines: string[]; highlight: {line: number; at: number}[]; at: number};
+	| {id: string; kind: 'code'; title?: string; lang?: string; lines: string[]; highlight: {line: number; at: number}[]; at: number}
+	// a real site, recorded in a headless browser (src: mp4 in the media dir), shown in a browser window
+	| {id: string; kind: 'browser'; url: string; title?: string; src?: string; vw?: number; vh?: number; at: number}
+	// a picture, GIF or clip dropped in (a meme, a screenshot): src in the media dir
+	| {id: string; kind: 'media'; src?: string; mw?: number; mh?: number; video?: boolean; caption?: string; at: number};
 
 export type Overlay =
 	| {kind: 'redact'; from: number; to: number; box: Rect} // SCREEN source px, blurred

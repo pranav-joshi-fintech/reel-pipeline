@@ -33,7 +33,10 @@ SCHEMA = {
             "at": {"type": "integer"}, "to": {"type": "integer"}, "text": {"type": "string"}}, "required": ["at", "to", "text"]}},
         "graphics": {"type": "array", "items": {"type": "object", "properties": {
             "id": {"type": "string"},
-            "kind": {"enum": ["flow", "list", "compare", "statement", "code"]},
+            "kind": {"enum": ["flow", "list", "compare", "statement", "code", "browser", "media"]},
+            "url": {"type": "string", "description": "browser: the site to record"},
+            "file": {"type": "string", "description": "media: inserts/<file> (image, GIF or clip)"},
+            "caption": {"type": "string"},
             "title": {"type": "string"},
             "direction": {"enum": ["down", "right"]},
             "nodes": {"type": "array", "items": {"type": "object", "properties": {
@@ -50,6 +53,12 @@ SCHEMA = {
             "highlight": {"type": "array", "items": {"type": "object", "properties": {
                 "line": {"type": "integer"}, "at": {"type": "integer"}}, "required": ["line", "at"]}},
         }, "required": ["id", "kind"]}},
+        "caption_beats": {"type": "array", "description": "Caption effect for a run of words; unlisted words are captioned automatically.",
+                          "items": {"type": "object", "properties": {"from": {"type": "integer"}, "to": {"type": "integer"},
+                                                                     "mode": {"enum": ["phrase", "word", "hold", "stack"]}},
+                                    "required": ["from", "to", "mode"]}},
+        "asides": {"type": "array", "items": {"type": "object", "properties": {"from": {"type": "integer"}, "to": {"type": "integer"}},
+                                              "required": ["from", "to"]}},
         "emphasis": {"type": "array", "items": {"type": "integer"}, "description": "word indices shown in the second accent colour"},
         "replacements": {"type": "object", "additionalProperties": {"type": "string"}},
         "caption_style": {"enum": ["clean", "bold"], "description": "clean (default): white sans, 1-2 words, emphasis words in a serif italic; bold: outlined, coloured active word (meme / high-energy)"},

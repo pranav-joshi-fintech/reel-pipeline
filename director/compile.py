@@ -6,6 +6,7 @@ import re
 
 import numpy as np
 
+from .captions import build_pages as build_caption_pages
 from .perceive import is_filler
 
 FPS = 30
@@ -14,6 +15,7 @@ SPLIT_TOP = 1056
 PAD_BEFORE, PAD_AFTER = 0.08, 0.14   # seconds of air around kept speech
 MAX_PAUSE = 0.30                     # longer silences between kept words are cut
 MORPH = 11                           # frames for a layout morph
+SHRINK = 18                          # the first cut away from the full-frame face: it shrinks to make room
 MIN_SHOT = 1.0
 GLYPH = 38         # rendered glyph height (ink rows incl. brackets/descenders, output px) that reads well on a phone
 SIDE_MARGIN = 64   # output px kept between the frame edge and the start of a code line                       # seconds
@@ -422,10 +424,28 @@ def compile_plan(plan: dict, words: list[dict], ctx: dict) -> dict:
                 issues.append(f"shot at word {s['at']}: only ~{max(heights):.0f}px of text on screen, not enough for a "
                               f"full-height screen shot; used split")
                 s["layout"] = "split"
+    # the first time the video leaves the full-frame face for other content, the face does not cut away: it shrinks
+    # out of the full frame into part of it (a corner bubble over a screen, its half of a split) and the content
+    # grows into the space. Over a full screen / graphic the bubble then leaves once the viewer has made the link.
+    if has_face:
+        k = next((k for k, s in enumerate(shots) if k and all(x["layout"] == "face" for x in shots[:k])
+                  and s["layout"] != "face"), None)
+        if k is not None:
+            s = shots[k]
+            tgt = {"screen": "pip", "graphic": "splitgraphic"}.get(s["layout"])
+            if tgt and not (tgt == "pip" and not has_screen):
+                if s["end"] - s["f"] >= fr(3.4):
+                    first = {**s, "layout": tgt, "shrink": True, "end": s["f"] + fr(1.8)}
+                    rest = {**s, "f": first["end"], "hard": False}
+                    shots[k:k + 1] = [first, rest]
+                else:
+                    shots[k] = {**s, "layout": tgt, "shrink": True}
+            else:
+                shots[k] = {**s, "shrink": True}
     layouts = []
     for k, s in enumerate(shots):
         prev = layouts[-1] if layouts else None
-        dur = 0 if (k == 0 or s["hard"] or (prev and prev["layout"] == s["layout"])) else MORPH
+        dur = SHRINK if s.get("shrink") else 0 if (k == 0 or s["hard"] or (prev and prev["layout"] == s["layout"])) else MORPH
         lk = {"f": s["f"], "layout": s["layout"], "dur": dur, "faceOn": face_on}
         if s.get("graphic"):
             lk["graphic"] = s["graphic"]
@@ -504,7 +524,7 @@ def compile_plan(plan: dict, words: list[dict], ctx: dict) -> dict:
             tm = out_to_master(fr(s["f"]) / FPS if False else s["f"] / FPS, segs)
             cx, cy, sc = face_cam(ctx.get("face_track") or [], tm, pnl, ctx.get("face_box"))
             prev_lay = shots[k - 1]["layout"] if k else None
-            dur = 0 if (k == 0 or s["hard"]) else MORPH
+            dur = SHRINK if s.get("shrink") else 0 if (k == 0 or s["hard"]) else MORPH
             keys.append({"f": s["f"], "cx": cx, "cy": cy, "s": sc, "dur": dur, "ease": "inout"})
             # drift: follow the face slowly when it leaves a dead zone
             last = (cx, cy)
@@ -561,39 +581,10 @@ def compile_plan(plan: dict, words: list[dict], ctx: dict) -> dict:
                 txt = raw.replace(bare, rep[bare.lower()])
             txt = re.sub(r"[,.;:]+$", "", txt)
             a, b = wmap[i]
-            toks.append({"i": i, "text": txt, "a": a, "b": b, "end_punct": bool(re.search(r"[.?!,;:]$", raw))})
-    pages = []
-    if cap.get("enabled", True):
-        n = max(1, min(4, int(cap.get("words", 3))))
-        if style == "clean":
-            n = min(n, 2)  # the clean look is one or two words at a time
-        cur = []
-        lay_frames = sorted(l["f"] for l in layouts)
-        def crosses(a, b):
-            return any(fr(a) < f <= fr(b) for f in lay_frames)
-        for t in toks:
-            if cur and (len(cur) >= n or sum(len(x["text"]) + 1 for x in cur) + len(t["text"]) > 22
-                        or t["a"] - cur[-1]["b"] > 0.3 or cur[-1]["end_punct"] or crosses(cur[0]["a"], t["a"] + 0.05)):
-                pages.append(cur)
-                cur = []
-            cur.append(t)
-        if cur:
-            pages.append(cur)
-    cap_pages = []
-    for k, pg in enumerate(pages):
-        a = fr(pg[0]["a"])
-        nxt = fr(pages[k + 1][0]["a"]) if k + 1 < len(pages) else nfr
-        b = min(nxt, fr(pg[-1]["b"]) + 8)
-        b = max(b, min(nxt, a + 12))  # at least 0.4 s
-        ws = []
-        for j, t in enumerate(pg):
-            wa = fr(t["a"])
-            wb = fr(pg[j + 1]["a"]) if j + 1 < len(pg) else b
-            ws.append({"text": t["text"], "from": wa, "to": max(wa + 1, wb), "key": t["i"] in emph})
-        span = range(a, max(a + 1, b))
-        lays = [layout_at(f) for f in span[::2]] or [layout_at(a)]
-        major = max(set(lays), key=lays.count)
-        cap_pages.append({"from": a, "to": max(a + 1, b), "y": caption_y(major, face_on), "words": ws})
+            toks.append({"i": i, "text": txt, "a": a, "b": b, "end_punct": bool(re.search(r"[.?!,;:]$", raw)),
+                         "stop": bool(re.search(r"[.?!]$", raw)), "comma": bool(re.search(r"[,;:]$", raw))})
+    cap_pages = build_caption_pages(toks, plan, emph, layout_at, sorted(l["f"] for l in layouts), nfr, face_on, style,
+                                    cap, caption_y, W, H, SPLIT_TOP, 76 if style == "clean" else 72)
 
     # ---- overlays
     overlays = []
@@ -726,10 +717,17 @@ def compile_plan(plan: dict, words: list[dict], ctx: dict) -> dict:
             g["at"] = wf(g.get("at", 0))
             g["highlight"] = [{**h, "at": wf(h["at"])} for h in g.get("highlight", [])]
             g["lines"] = g.get("lines", [])
+        elif g["kind"] in ("browser", "media"):
+            g["at"] = wf(g.get("at", 0))
         shown = [l["f"] for l in layouts if l.get("graphic") == g["id"]]
+        if g["kind"] in ("browser", "media"):
+            # how long it is on screen (reel.py records the site / trims the clip to this)
+            ends = [next((m["f"] for m in layouts if m["f"] > l["f"] and m.get("graphic") != g["id"]), nfr)
+                    for l in layouts if l.get("graphic") == g["id"]]
+            g["frames"] = max([e - f for e, f in zip(ends, shown)], default=fr(4.0))
         if shown:  # the graphic must never open empty: its first element is there when its shot starts
             f0 = min(shown) + 4
-            if g["kind"] in ("statement", "code"):
+            if g["kind"] in ("statement", "code", "browser", "media"):
                 g["at"] = min(g["at"], f0)
             else:
                 groups = [g.get("nodes")] if g["kind"] == "flow" else [g.get("items")] if g["kind"] == "list" \

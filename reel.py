@@ -25,6 +25,7 @@ from pathlib import Path
 import numpy as np
 
 from director import audio as A
+from director.assets import prepare as prepare_assets
 from director import critic as C
 from director.brief import build_brief
 from director.compile import FPS, compile_plan, screen_em
@@ -146,6 +147,8 @@ def context(ing: dict, per: dict, out: Path) -> dict:
 def render(props: dict, out: Path, name: str, scale: float = 1.0) -> Path:
     media = out / "media"
     (media / "fonts").mkdir(parents=True, exist_ok=True)
+    for problem in prepare_assets(props, out.parent, media):
+        log("assets: " + problem)
     for f in (ROOT / "fonts").glob("*.ttf"):
         if not (media / "fonts" / f.name).exists():
             shutil.copy(f, media / "fonts")
@@ -180,6 +183,8 @@ def main() -> int:
     files = sorted(p for p in job.iterdir() if p.is_file())
     instructions = "\n\n".join(p.read_text(encoding="utf-8", errors="replace") for p in files if p.suffix.lower() in {".txt", ".md"})
     extras = [p.name for p in files if p.suffix.lower() in AUDIO_EXT]
+    if (job / "inserts").is_dir():  # memes, GIFs, pictures the creator wants available
+        extras += [f"inserts/{p.name}" for p in sorted((job / "inserts").iterdir()) if p.is_file()]
 
     ing = ingest(job, out)
     per = perceive(job, out, ing, instructions)
