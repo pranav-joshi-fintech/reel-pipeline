@@ -1,6 +1,6 @@
-# CapCut export: status and plan (handoff, 2026-12-15)
+# CapCut export: status and plan (work in progress)
 
-## Goal (from the user)
+## Goal
 The pipeline should produce an editable CapCut project that uses real CapCut features (keyframes, text
 animations, transitions, effects, filters, masks, stickers, SFX), not just an MP4. Reels must be high quality and
 use motion graphics or browser recordings when needed.
@@ -9,7 +9,7 @@ References: docs/editing-principles.md (the YouTube model video plus the Instagr
 ## What's known
 - CapCut 4.8 to 9.6 is installed. Drafts are in
   `%LOCALAPPDATA%\CapCut\User Data\Projects\com.lveditor.draft\<project>\`.
-- All 10 of the user's drafts are **plain JSON** (not encrypted), including the newest ("1020", 2026-10-20).
+- Every draft examined (CapCut 4.8 to 9.6) is **plain JSON** (not encrypted).
 - A draft folder contains:
   - `draft_content.json` (the timeline) and `draft_content.json.bak`
   - `draft_meta_info.json` (project list entry, material list)
@@ -56,7 +56,7 @@ References: docs/editing-principles.md (the YouTube model video plus the Instagr
    - timestamps and `draft_timeline_materials_size` (check the rest of an entry when implementing)
    Append an entry (after backing up the file) or test whether CapCut picks up the folder alone on restart.
 4. Add `-Export capcut` to reel.py/run.ps1, test on gen-react-usestate, and open it in CapCut.
-   Rule: CapCut must be closed while writing, and always write a new draft, never edit the user's own.
+   Rule: CapCut must be closed while writing, and always write a new draft, never edit an existing one.
 
 ## Leftovers from the MP4 path
 - Not yet visually confirmed: auto-blur of the student number (DrRacket reel, ~21-24 s) after the run-bridging fix,

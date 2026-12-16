@@ -1,6 +1,6 @@
 # CapCut draft format: field notes
 
-These were learned from the user's own drafts (CapCut 9.6, draft `version` 360000, `new_version` "173.0.0"). Times
+These were learned from real CapCut desktop drafts (CapCut 9.6, draft `version` 360000, `new_version` "173.0.0"). Times
 are in **microseconds**.
 
 ## Built-in assets are resource ids + local cache paths
@@ -10,7 +10,7 @@ Every CapCut library asset (text/clip animation, video effect, filter, font, sti
 - plus `name`, `category_id`, `category_name`, `platform: "all"`
 
 Consequences for the exporter:
-- We can only reference assets we know an id for. Build a catalogue by scanning the user's drafts and the
+- We can only reference assets we know an id for. Build a catalogue by scanning your local drafts and the
   `Cache/effect/` folder (folder name = resource id). The open question is whether CapCut re-downloads an asset
   whose cache path is missing; test this.
 - Prefer assets already in the cache: they are guaranteed to load.
@@ -40,12 +40,12 @@ Consequences for the exporter:
   `letter_spacing`, `line_spacing`, `alignment`, `bold_width`.
 - The font `path` is a plain .ttf path, so our own fonts (Instrument Serif, Inter in repo `fonts/`) can probably be
   referenced directly; test this.
-- Example in the user's drafts: Bebas Neue, white fill, black 0.06 stroke.
+- Example seen in real drafts: Bebas Neue, white fill, black 0.06 stroke.
 
 ## Video segments
 - `clip: {scale{x,y}, transform{x,y} (-1..1 canvas units), rotation, alpha}`, `uniform_scale`
 - `source_timerange` / `target_timerange` {start, duration} in µs, `speed`, `volume`
-- `common_keyframes[]` holds keyframes. **None of the user's drafts use keyframes.** Capture the format by
+- `common_keyframes[]` holds keyframes. **None of the drafts examined use keyframes.** Capture the format by
   diffing (add one scale keyframe pair in CapCut).
 
 ## Project index
@@ -56,7 +56,7 @@ Keyframes, transitions, masks, filters/adjustments (`hsl` and adjust materials),
 canvas blur background.
 
 ## Asset catalogue (`python -m director.capcut_catalogue` → .cache/capcut_catalogue.json)
-The user's drafts already contain working examples (with full JSON) of:
+Typical drafts already contain working examples (with full JSON) of:
 - **transitions:** Black Fade, Left, Slide, Blur, Superimpose
 - **text/clip animations:** Fade In/Out, Slide Up/Down, Blur, Flip Verbatim, Font Change
 - **video effects:** Blur, Edge Glow, Exposure, Black Noise, Paused, Pile Together, Fireworks

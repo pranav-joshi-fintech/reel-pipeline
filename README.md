@@ -1,61 +1,330 @@
 # reel-pipeline
 
-Drop clips and instructions in a folder; get a directed 9:16 reel. It cuts the setup chatter, retakes and filler,
-zooms into the screen recording on what you are talking about, cuts to your face for the hook and the takeaway,
-draws diagrams for concepts, and adds captions, spotlights, sound design and a mastered mix.
+**An AI video editor for vertical reels.** Drop your raw clips (a facecam, a screen recording, or both) into a folder
+with a few plain-English instructions, and you get back an edited 9:16 reel. It:
+- cuts setup chatter, retakes and filler;
+- zooms into the screen recording on exactly what you're talking about;
+- cuts to your face for the hook and the takeaway;
+- draws diagrams for concepts;
+- shows websites you mention;
+- captions it all the way a human editor would.
 
 ```powershell
-./run.ps1 jobs\my-video
+./run.ps1 jobs\my-video        # Windows
+./run.sh  jobs/my-video        # macOS / Linux
 ```
 
 ![frames from generated reels](media/frames.jpg)
 
-## A job
+It's built for creators who record coding and tech explainers and don't want to spend an evening in an editor. The AI
+(Claude) makes the editorial calls, and a deterministic compiler and a frame-exact renderer handle every pixel. So the
+result is reproducible, and you can always hand-edit the plan.
 
-`jobs/<name>/` holds any of:
+## Contents
 
-- a facecam clip, a screen recording, or one OBS capture with the webcam overlaid on the screen (the overlay is found
-  and masked automatically), or a voiceover-only screen recording, or a talking head;
-- `instructions.txt` (or `.md`): what the video is, who it is for, what to cut, what to show, the tone.
+- [Quick start](#quick-start)
+- [Using it with Claude](#using-it-with-claude)
+- [Making a video](#making-a-video)
+- [What it does](#what-it-does)
+- [How it works](#how-it-works)
+- [Options](#options)
+- [Writing or fixing a plan yourself](#writing-or-fixing-a-plan-yourself)
+- [Project layout](#project-layout)
+- [Contributing](#contributing)
+- [Roadmap](#roadmap)
+- [Licenses](#licenses)
 
-Clips are synced by their audio, so start the recorders in any order.
+## Quick start
+
+**You need:**
+- Python 3.10+
+- Node.js 18+
+- ffmpeg
+- Google Chrome or Edge (for website recordings and the synthetic test jobs)
+- The [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code), signed in (run `claude`, then `/login`), for the AI director
+
+An NVIDIA GPU makes transcription much faster but isn't required.
+
+```powershell
+git clone https://github.com/pranav-joshi-fintech/reel-pipeline
+cd reel-pipeline
+./run.ps1 -Sample react-usestate      # make a synthetic test job (elsewhere: ./run.sh --sample react-usestate)
+./run.ps1 jobs\gen-react-usestate     # edit it
+```
+
+The first run takes a while because it:
+- sets up a Python virtual environment in `.venv/` (a few hundred MB);
+- installs the renderer in `renderer/node_modules`;
+- downloads a small face-detection model.
+
+On Windows, `run.ps1` also installs ffmpeg with winget if it's missing. The finished video is
+`jobs/<name>/out/reel.mp4`.
+
+Don't have the Claude CLI? Everything except the AI director still works; see
+[Writing or fixing a plan yourself](#writing-or-fixing-a-plan-yourself).
+
+## Using it with Claude
+
+Claude is the editor: it decides what to cut, what to show and when. There are three ways to plug it in.
+
+### 1. Automatic: Claude directs and reviews by itself (recommended)
+
+1. Install [Claude Code](https://docs.anthropic.com/en/docs/claude-code) and sign in once. Run `claude` in a terminal,
+   then type `/login`. A Claude Pro or Max subscription works, and so does an Anthropic API key.
+2. Run `./run.ps1 jobs\my-video` (or `./run.sh jobs/my-video`).
+
+The pipeline then calls Claude in the background through `claude -p`. Claude only gets read access, so it can look at
+the transcript and keyframe images and nothing else. Each video takes:
+- **one director call**, which writes the plan;
+- **one critic call per review pass**, which looks at the render and revises the plan. There are 2 passes by
+  default; change it with `-Passes`.
+
+Claude Opus is the default model. `-Model sonnet` is faster and uses less of your plan.
+
+If it says `claude CLI not found` or asks you to log in, open a new terminal after installing, run `claude`, and
+`/login` again.
+
+### 2. Interactive: edit with Claude Code in chat
+
+Open this folder in Claude Code (run `claude` inside it, or open it in the desktop app or your IDE extension) and ask
+in plain words:
+
+> Make a reel from jobs/my-video. Cut the intro, keep it under 40 seconds.
+
+The repo ships a skill (`.claude/skills/edit-reel/`) that teaches Claude the whole loop:
+1. Perceive the clips.
+2. Read the brief and keyframes.
+3. Write `plan.json`.
+4. Render.
+5. Look at the review frames.
+6. Fix and render again.
+
+You stay in the conversation and steer it like you would a human editor:
+
+> Hold "that's the whole trick" on screen longer.
+> Show learnwithzero.com when I mention it.
+> Stack the captions while I list the steps.
+> Pop in inserts/shocked.gif after the error appears.
+
+This mode is best when you want control over the details. It's also the way to go when `claude -p` isn't available.
+
+### 3. Relay: any agent as the director
+
+Set the environment variable `REEL_LLM_DIR` to a folder and run the pipeline. Instead of calling Claude, it writes each
+request to that folder as `<name>.prompt.md` plus `<name>.schema.json`, then waits for an answer file `<name>.json`.
+Another Claude session, a subagent or a person can answer it. This is handy for automation, or for using a different
+agent.
+
+### Tips for good results with Claude
+
+- **Write real instructions.** Say who the video is for, the tone, what to cut, and what must be shown.
+  - It follows names and spellings from the instructions.
+  - Write URLs correctly: speech recognition garbles them, and the instructions' spelling wins.
+- **Re-render without re-asking.** Every plan Claude writes is saved as `jobs/<name>/out/director/plan.v*.json`. To
+  change one detail, edit the plan and re-render it with `-Plan`, with no new Claude call.
+- **Check `out/report.md`.** It lists what the compiler adjusted and what the checks flagged.
+
+## Making a video
+
+Create a folder under `jobs/` (copy `jobs/_template/`) and put these in it:
+
+- **Clips.** Any of these:
+  - a facecam clip and a screen recording, recorded at the same time and started in any order (they're synced by their audio);
+  - one OBS capture with the webcam overlaid on the screen (the overlay is found and masked automatically);
+  - a screen recording with voiceover;
+  - just a talking head.
+- **`instructions.txt`** (or `.md`): what the video is, who it's for, what to cut, what to show, and the tone. Plain
+  language is fine:
+  > Explaining what DrRacket is, for first-year CS students. Fast and confident. Start after my countdown, cut the end
+  > where I stop recording. Highlight "Racket" and "functional programming". No music.
+- **Optional extras:**
+  - **Music:** an audio file in the folder. The director may use it, ducked under your voice.
+  - **`inserts/`:** a subfolder of memes, GIFs, pictures or short clips the editor can drop in.
+
+For footage that edits well, see [docs/recording.md](docs/recording.md) (OBS settings that keep zooms sharp).
+
+## What it does
+
+**Story and cuts.** It removes:
+- setup chatter and countdowns;
+- retakes (it keeps the last complete take);
+- stutters, fillers and tangents;
+- the "let me stop recording" tail.
+
+It also tightens pauses and opens on the strongest line.
+
+**Screen recordings, framed like a human editor would.** It reads every piece of text on screen (OCR) and every change:
+typing, scrolling, output appearing, the pointer. Then it:
+- zooms to the exact line being talked about, at a readable size;
+- follows typing as it happens;
+- spotlights the line under discussion.
+
+**Layouts.**
+- Face, split (screen above your face), full screen, and picture-in-picture.
+- Generated graphics: flow diagrams, lists, comparisons, statements and code cards.
+
+The first time the video leaves the full-frame face, it doesn't cut away. Your face shrinks into its new spot while the
+content grows in.
+
+**Websites, live.** When you mention a site, the director can show it. The real site is recorded in a headless
+browser, showing the URL being typed, the page loading and a smooth scroll, and it plays inside a browser window.
+Recordings are cached in `.cache/browser/`.
+
+**Memes and inserts.** Files in `inserts/` can pop in for a beat. GIFs are converted so they play frame-exactly.
+
+**Captions with intent.** Captions are edited beat by beat, not chopped at a fixed word count:
+
+| Mode | When | What you see |
+|---|---|---|
+| `phrase` | the normal rhythm | 2-3 words at a time |
+| `word` | a key word on a beat | one word alone, big, in serif italic |
+| `hold` | a line that should land (a punchline, a number) | the whole line builds up and stays |
+| `stack` | a rush of information, a list, overwhelm | text piles up until it fills the screen while older words dim |
+
+Asides can be drawn smaller and quieter. There are two caption looks:
+- `clean` (default): white sans-serif with Instrument Serif italic for emphasis.
+- `bold`: outlined, with the spoken word in colour, for high-energy content.
+
+**Sound.**
+- Voice clean-up.
+- Frame-exact cuts with tiny fades.
+- Whooshes on layout changes and pops on overlays.
+- Optional music, ducked under the voice.
+- Mastered to -14 LUFS / -1 dBTP.
+
+**Self-review.** After rendering, it:
+- runs automatic checks for dead air, static stretches, unreadable text, overlapping overlays and loudness;
+- has Claude review contact sheets of the render;
+- revises the plan and renders again.
+
+**Privacy.** Personal data spotted on screen (emails, phone numbers, API keys, long ID numbers) is blurred.
 
 ## How it works
 
-1. **Perception** (local, cached in `out/cache/`): faster-whisper word timestamps, a face track, screen activity
-   (typing, scrolling, output appearing, the mouse pointer), and OCR of keyframes. Every piece of text on screen gets a
-   stable id (`T12`) and every activity one too (`A3`); `out/director/kf##_marked.jpg` show them.
-2. **Director**: Claude (`claude -p`, Opus) reads `out/director/brief.md` (transcript with word indices, the screen
-   timeline, the marked keyframes, the instructions and a short editing craft guide) and writes a plan: which words to
-   keep, shots (`face` / `split` / `screen` / `pip` / `graphic` / `splitgraphic`, with a focus on a text or activity id),
-   spotlights, keyword pops, graphics (flow, list, compare, statement, code card), caption emphasis.
-3. **Compiler** (`director/compile.py`): turns word indices and ids into exact frames and camera moves. It owns the
-   numbers: legible zoom (glyphs ~38 px on the output), line starts kept in view, minimum shot length, eased moves,
-   hard cuts on jump cuts, shots that wait for the typing they show, spotlights only once their text exists,
-   full-height screen shots only when there is enough on screen to fill them.
-4. **Render**: Remotion (`renderer/`), frame-exact, NVENC/x264. Audio: voice cleanup, frame-exact cuts with fades,
-   whooshes on layout changes, optional ducked music, -14 LUFS / -1 dBTP.
-5. **Critic**: automatic checks (dead air, static stretches, unreadable text, overlapping overlays, loudness) plus
-   Claude looking at contact sheets of the render; it revises the plan and the loop renders again (`-Passes`).
+```
+clips + instructions
+  -> 1. perception   (local, cached)   transcript with word timings, face track, screen activity, OCR
+  -> 2. director     (Claude)          a JSON plan: what to keep, shots, focus, graphics, captions
+  -> 3. compiler     (Python)          word indices and ids -> exact frames, camera moves, caption beats
+  -> 4. renderer     (Remotion)        frame-exact video; ffmpeg mixes and masters the audio
+  -> 5. critic       (checks + Claude) review, revise the plan, render again
+```
 
-Outputs: `out/reel.mp4`, `out/report.md` (what was done, open issues), `out/director/plan.v*.json` and review sheets.
+1. **Perception** (`director/perceive.py`, cached in `out/cache/`) produces:
+   - word timestamps from faster-whisper;
+   - a face track from YuNet;
+   - screen activity and the pointer;
+   - RapidOCR text from keyframes.
+
+   Every piece of text on screen gets a stable id (`T12`), and so does every activity (`A3`). The images
+   `out/director/kf##_marked.jpg` show which id is which.
+2. **Director** (`director/brief.py`, `director/plan.py`): Claude reads `out/director/brief.md` and writes a plan. The
+   brief contains the transcript with word numbers, the screen timeline, the marked keyframes, your instructions and an
+   editing craft guide. The plan never contains pixels or seconds, only word indices and on-screen ids.
+3. **Compiler** (`director/compile.py`, `director/captions.py`) owns all the numbers:
+   - a legible zoom (about 38 px glyphs) that keeps the start of each line in view;
+   - minimum shot lengths and eased camera moves;
+   - hard cuts on jump cuts;
+   - shots that wait for the typing they show;
+   - caption beats and layout transitions.
+4. **Render** (`renderer/`): Remotion (React) draws every frame. Before that, `director/assets.py` records any
+   websites and prepares inserts.
+5. **Critic** (`director/critic.py`): the checks and Claude's review described under Self-review.
+
+Everything lands in `jobs/<name>/out/`:
+- `reel.mp4`;
+- `report.md`: what was done and any open issues;
+- `director/plan.v*.json` and the review contact sheets.
+
+For background reading:
+- [docs/research.md](docs/research.md): what was evaluated and why.
+- [docs/editing-principles.md](docs/editing-principles.md): the editing rules it follows.
 
 ## Options
 
 ```powershell
+./run.ps1 jobs\my-video -Preview                        # half-resolution render, for quick looks
+./run.ps1 jobs\my-video -Passes 0                       # no critic rounds (one render)
 ./run.ps1 jobs\my-video -Plan jobs\my-video\plan.json   # render your own (or an agent's) plan
 ./run.ps1 jobs\my-video -NoLLM                          # perception + brief only, then stop
-./run.ps1 jobs\my-video -Passes 0 -Preview              # one quick half-resolution render
+./run.ps1 jobs\my-video -Model sonnet                   # a different Claude model for the director
+./run.ps1 -Sample all                                   # every synthetic test job (testgen/scenarios.py)
 ```
 
-Claude runs through the `claude` CLI: sign in once with `claude`, then `/login`. Without it, use `-NoLLM`, write
-`plan.json` from the brief yourself (the schema is `out/director/plan.schema.json`) and render with `-Plan`.
+`run.sh` takes the same options as lowercase long flags: `--preview`, `--passes 0`, `--plan ...`, `--no-llm`,
+`--model ...`, `--sample ...`.
 
-## Test footage
+## Writing or fixing a plan yourself
 
-`./run.ps1 -Sample all` builds synthetic jobs in `jobs/gen-*` (see `testgen/scenarios.py`): a Kokoro TTS narration
-with deliberate mistakes (setup chatter, ums, a retake, a tangent, a sign-off), a frame-exact screen recording of a
-scripted fake IDE / terminal / docs page, a facecam, and instructions. `_truth.json` records what was said when.
+The plan is plain JSON, so you (or any coding agent) can direct without the Claude CLI, or fix one detail of the AI's
+plan and re-render:
 
-Requirements: Windows, Python 3.10+, Node 18+, ffmpeg (installed by `run.ps1`), an NVIDIA GPU is used when present.
-Remotion is free for individuals; check its license for company use. Research notes: `docs/research.md`.
+1. Run `./run.ps1 jobs\my-video -NoLLM`. It writes `out/director/brief.md` and `out/director/plan.schema.json`.
+2. Write `jobs\my-video\plan.json` from the brief, or copy `out/director/plan.v*.json` and edit it.
+3. Run `./run.ps1 jobs\my-video -Plan jobs\my-video\plan.json`.
+
+A small example:
+
+```json
+{
+  "notes": "cut the countdown and the sign-off",
+  "keep": [{"from": 6, "to": 140}],
+  "shots": [
+    {"at": 6, "layout": "face"},
+    {"at": 18, "layout": "split", "focus": "T12", "zoom": "tight"},
+    {"at": 52, "layout": "splitgraphic", "graphic": "site"}
+  ],
+  "graphics": [{"id": "site", "kind": "browser", "url": "example.com", "at": 52}],
+  "emphasis": [21],
+  "caption_beats": [{"from": 90, "to": 118, "mode": "stack"}]
+}
+```
+
+The repo also ships a Claude Code skill (`.claude/skills/edit-reel/`) that walks an agent through this loop.
+
+## Project layout
+
+```
+reel.py              the pipeline (ingest, perceive, direct, compile, render, review)
+run.ps1 / run.sh     launchers: set up dependencies on the first run, then call reel.py
+director/            perception, the brief and plan schema, compiler, captions, assets, audio, critic
+renderer/            Remotion project: layouts, captions, graphics, overlays (src/), render.mjs, browser.mjs
+testgen/             synthetic test jobs: a TTS narration with deliberate mistakes + a scripted screen recording
+fonts/               bundled OFL fonts (Inter, Instrument Serif, Poppins)
+docs/                recording guide, research notes, editing principles, CapCut export notes
+jobs/                your videos (ignored by git, except jobs/_template)
+```
+
+## Contributing
+
+Issues and pull requests are welcome.
+
+**Testing changes**
+- Use the synthetic jobs (`./run.ps1 -Sample all`). Each one records what was said when in `_truth.json`, so you can
+  check the cuts.
+- The synthetic jobs need Chrome installed (for the scripted screen recording) and download a small TTS model.
+
+**Renderer work**
+- Type-check with `cd renderer && npx tsc --noEmit -p .`.
+- To look at exact frames of a render:
+  `node renderer/render.mjs jobs/<name>/out/cache/v0.props.json <abs path to jobs/<name>/out/media> x.mp4 --still=120,300 --still-dir=<dir>`.
+
+**Ground rules**
+- Keep responsibilities split: the plan says *what* (word indices and ids), the compiler decides *how much* (numbers,
+  timing), and the renderer only draws.
+- Never commit footage or `jobs/` output. The folder is git-ignored for a reason.
+
+## Roadmap
+
+- Background blur behind the speaker (person segmentation on the facecam).
+- Landscape (16:9) output with short-form pacing, alongside 9:16.
+- Export as an editable CapCut project instead of an MP4 ([docs/capcut-plan.md](docs/capcut-plan.md)).
+- Cursor and click logging while recording, which is sharper than detecting the pointer from pixels.
+
+## Licenses
+
+- The fonts in `fonts/` use the SIL Open Font License; the license texts are included next to them.
+- [Remotion](https://www.remotion.dev/license) is free for individuals and companies of up to three people. Larger
+  companies need a Remotion company license to render with it.
+- faster-whisper, RapidOCR, OpenCV and the other dependencies keep their own licenses.
+- This project is under the [MIT License](LICENSE).

@@ -20,3 +20,14 @@ user wants you to direct, act as the director yourself:
    empty screen shots, spotlights on the wrong line, a graphic that opens empty, captions or labels covering what
    matters, dead air, a weak hook. To inspect exact frames: `node renderer/render.mjs out/cache/v0.props.json
    <absolute out/media path> x.mp4 --still=120,300 --still-dir=<dir>`. Re-render until it is right.
+
+On macOS / Linux use `./run.sh jobs/<name>` with `--no-llm` / `--plan <file>` instead of `-NoLLM` / `-Plan`.
+
+Tools worth reaching for in the plan (all documented in the brief's plan format):
+- `caption_beats` to give a line a specific caption treatment: `hold` (let a punchline or number land), `word` (one
+  word alone on a beat), `stack` (a rush of information piling up until it fills the screen); `asides` for quiet
+  qualifiers. Unlisted words are captioned automatically.
+- a `browser` graphic `{id, kind: "browser", url, at}` whenever the speaker names a website: the real site is recorded
+  and shown in a browser window. Take the URL's spelling from the instructions, not the transcript.
+- a `media` graphic `{id, kind: "media", file: "inserts/<file>", caption?, at}` for a meme / GIF / picture from the
+  job's `inserts/` folder, sparingly.

@@ -1,6 +1,6 @@
 # Editing principles (from the reference material)
 
-These are distilled from the user's model video, Learn By Leo, "How to edit SO good your viewers get addicted to your
+These are distilled from a model video, Learn By Leo, "How to edit SO good your viewers get addicted to your
 videos" (youtube.com/watch?v=sLgHqZSe2o0), and the model reel (instagram.com/p/DZAqhTjN6-R). They are paraphrased as
 rules the director and exporter follow.
 
