@@ -27,6 +27,7 @@ result is reproducible, and you can always hand-edit the plan.
 - [Making a video](#making-a-video)
 - [What it does](#what-it-does)
 - [How it works](#how-it-works)
+- [How smart is it?](#how-smart-is-it)
 - [Options](#options)
 - [Writing or fixing a plan yourself](#writing-or-fixing-a-plan-yourself)
 - [Project layout](#project-layout)
@@ -60,8 +61,9 @@ The first run takes a while because it:
 On Windows, `run.ps1` also installs ffmpeg with winget if it's missing. The finished video is
 `jobs/<name>/out/reel.mp4`.
 
-Don't have the Claude CLI? Everything except the AI director still works; see
-[Writing or fixing a plan yourself](#writing-or-fixing-a-plan-yourself).
+Don't have the Claude CLI? Run with `-Auto` (`--auto`): a built-in automatic director edits the video without any
+AI service. It's also what the pipeline falls back to when Claude can't be reached. Claude makes better creative
+calls; the automatic director is dependable on the mechanical ones (see [How smart is it?](#how-smart-is-it)).
 
 ## Using it with Claude
 
@@ -240,6 +242,34 @@ For background reading:
 - [docs/research.md](docs/research.md): what was evaluated and why.
 - [docs/editing-principles.md](docs/editing-principles.md): the editing rules it follows.
 
+## How smart is it?
+
+Before anything is decided, an "editor's ear" (`director/speech.py`) listens to the whole take:
+- **What to cut:** setup chatter ("is this recording?", countdowns), sign-offs ("okay, I'm stopping"), abandoned
+  takes ("wait, let me say that again"), retakes (keeps the last complete one, but leaves parallel sentences alone),
+  tangents ("by the way... anyway"), and stutters ("here's, um, here's" becomes "here's", while "never, never" stays).
+- **What matters:** the word each sentence leans on, from loudness, pitch and length in your voice plus how
+  important the word itself is (technical terms, names, words from your instructions).
+- **Pace:** rushed sentences, which suit stacked captions.
+
+Claude sees all of this in its brief, with confidences, and decides. The plan Claude returns is also checked against
+it: anything the ear is sure is junk but the plan keeps gets reported to the critic.
+
+The automatic director (`director/autoplan.py`) turns the same signals into a whole plan:
+- cuts from the ear;
+- the hook and the takeaway on your face;
+- screen actions shown, zoomed in, while you talk about them;
+- diagrams from `a -> b -> c` in your instructions;
+- a numbered list when you count ("one... two... three...");
+- your website when you name it;
+- punch-in close-ups on a talking head;
+- a cold open when you ask to start with the payoff.
+
+**Measured, not guessed.** `python evals/score.py` scores the cuts on the synthetic test jobs against a hand-labelled
+answer key (`evals/expected.json`). It also runs a set of tricky lines that must *not* be cut (`evals/negatives.json`).
+Currently the automatic director scores 1.00 on all seven jobs, with no false alarms. Add a scenario whenever you find
+a mistake, so it stays fixed.
+
 ## Options
 
 ```powershell
@@ -247,11 +277,12 @@ For background reading:
 ./run.ps1 jobs\my-video -Passes 0                       # no critic rounds (one render)
 ./run.ps1 jobs\my-video -Plan jobs\my-video\plan.json   # render your own (or an agent's) plan
 ./run.ps1 jobs\my-video -NoLLM                          # perception + brief only, then stop
+./run.ps1 jobs\my-video -Auto                           # automatic director, no Claude
 ./run.ps1 jobs\my-video -Model sonnet                   # a different Claude model for the director
 ./run.ps1 -Sample all                                   # every synthetic test job (testgen/scenarios.py)
 ```
 
-`run.sh` takes the same options as lowercase long flags: `--preview`, `--passes 0`, `--plan ...`, `--no-llm`,
+`run.sh` takes the same options as lowercase long flags: `--preview`, `--passes 0`, `--plan ...`, `--no-llm`, `--auto`,
 `--model ...`, `--sample ...`.
 
 ## Writing or fixing a plan yourself
@@ -300,6 +331,8 @@ jobs/                your videos (ignored by git, except jobs/_template)
 Issues and pull requests are welcome.
 
 **Testing changes**
+- Run `python evals/score.py` after touching the ear or the automatic director (it needs the synthetic jobs
+  perceived once: `./run.ps1 jobs\gen-<name> -NoLLM`).
 - Use the synthetic jobs (`./run.ps1 -Sample all`). Each one records what was said when in `_truth.json`, so you can
   check the cuts.
 - The synthetic jobs need Chrome installed (for the scripted screen recording) and download a small TTS model.

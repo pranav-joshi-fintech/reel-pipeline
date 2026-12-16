@@ -172,4 +172,37 @@ Keep my face for the intro and the outro. Energetic.""",
             {"say": "Save this for exam season.", "pause": 1.2},
         ],
     },
+    "retakes": {
+        "kind": "face",
+        "voice": "am_adam",
+        "instructions": """Why recursion needs a base case. For first-years, calm and clear.
+I messed up a few times, keep only my clean takes.""",
+        "beats": [
+            {"say": "Can you hear me? Okay, cool. Three, two, one.", "pause": 1.5},
+            {"say": "Every recursive function needs two things, a base case and a", "pause": 0.9},
+            {"say": "Every recursive function needs two things. A base case, and a recursive step.", "pause": 0.5},
+            {"say": "The base case is where it stops.", "pause": 0.4},
+            {"say": "Without it, the function calls itself forever, and you get a stack overflow.", "pause": 0.5},
+            {"say": "Python gives up after about a thousand calls.", "pause": 0.4},
+            {"say": "So, um, the recursive step has to, has to make the problem smaller. Hmm, no, let me redo that.", "pause": 1.0},
+            {"say": "The recursive step has to make the problem smaller, so you actually reach the base case.", "pause": 0.5},
+            {"say": "Base case first. Then shrink the problem.", "pause": 0.5},
+            {"say": "Alright, cut. That's a wrap.", "pause": 1.0},
+        ],
+    },
+    "site-plug": {
+        "kind": "face",
+        "voice": "bf_emma",
+        "instructions": """A quick plug for a free study tool, learnwithzero.com. Friendly, punchy, under 25 seconds.
+Show the website when I mention it.""",
+        "beats": [
+            {"say": "Okay, okay. Is it on? Yep.", "pause": 1.3},
+            {"say": "I found the fastest way to actually learn to code.", "pause": 0.4},
+            {"say": "It's called learn with zero dot com.", "pause": 0.5},
+            {"say": "You pick a project, and it teaches you exactly what you need, nothing more.", "pause": 0.4},
+            {"say": "Oh, and funny story, my roommate thought it was a dating app at first, anyway.", "pause": 0.7},
+            {"say": "It's free. Go try it.", "pause": 1.0},
+            {"say": "Okay, I'm stopping.", "pause": 1.0},
+        ],
+    },
 }

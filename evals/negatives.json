@@ -1,0 +1,11 @@
+{
+ "_doc": "Real-sounding speech an editor must NOT cut (no high-confidence cut candidates allowed).",
+ "parallel": "To make a comment, you can use a double semicolon. To make a multiline comment, you can use this hash and this vertical bar.",
+ "wait-word": "Wait for the build to finish before you push. Then hold on to that commit hash, you will need it.",
+ "thats-it-mid": "That's it. That's the whole trick. Now let's use it on a real list.",
+ "short-content": "Three rules. First, sleep. Second, eat. Third, practice every day.",
+ "sorry-content": "Sorry is not a strategy. You need tests that fail loudly.",
+ "repeat-for-effect": "Never, never mutate state directly. React will not notice, and your screen will lie to you.",
+ "by-the-way-relevant": "By the way, this is also how Python handles default arguments, so it matters here too. Back to the loop.",
+ "okay-mid": "Okay. So now the list is sorted. Okay, but what about duplicates?"
+}

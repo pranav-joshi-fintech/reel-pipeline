@@ -1,0 +1,80 @@
+{
+ "_doc": "What a good editor removes from each synthetic job (testgen/scenarios.py). Beat numbers index _truth.json beats. cut: must go. either: a judgement call (not scored). drops: in-sentence words that must go (stutters, restarts), as the exact phrase inside that beat; everything else must stay.",
+ "react-usestate": {
+  "cut": [
+   0,
+   6,
+   11
+  ],
+  "either": [
+   10
+  ],
+  "drops": [
+   [
+    2,
+    "Here's, um,"
+   ]
+  ]
+ },
+ "git-basics": {
+  "cut": [
+   0,
+   3,
+   8
+  ],
+  "either": [],
+  "drops": []
+ },
+ "listcomp-docs": {
+  "cut": [
+   0,
+   7
+  ],
+  "either": [],
+  "drops": [
+   [
+    5,
+    "you can, um,"
+   ]
+  ]
+ },
+ "python-bug": {
+  "cut": [],
+  "either": [
+   0,
+   1
+  ],
+  "drops": []
+ },
+ "study-tips": {
+  "cut": [
+   0
+  ],
+  "either": [],
+  "drops": [
+   [
+    3,
+    "it, uh,"
+   ]
+  ]
+ },
+ "retakes": {
+  "cut": [
+   0,
+   1,
+   6,
+   9
+  ],
+  "either": [],
+  "drops": []
+ },
+ "site-plug": {
+  "cut": [
+   0,
+   4,
+   6
+  ],
+  "either": [],
+  "drops": []
+ }
+}

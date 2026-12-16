@@ -119,7 +119,12 @@ def auto_checks(props: dict, meta: dict, words: list[dict], text_h: float, mix: 
         y0 = p[1] + p[3] / 2 + (o["box"]["y"] - cy) * s
         y1 = y0 + o["box"]["h"] * s
         for pg in props["captions"]:
-            if pg["to"] > o["from"] and pg["from"] < o["to"] and y0 - 60 < pg["y"] < y1 + 60:
+            if pg.get("region"):  # stack / region captions occupy a box, not a line
+                r = pg["region"]
+                hit = r["y"] < y1 + 20 and r["y"] + r["h"] > y0 - 20
+            else:
+                hit = y0 - 60 < pg["y"] < y1 + 60
+            if pg["to"] > o["from"] and pg["from"] < o["to"] and hit:
                 add(pg["from"] / FPS, "medium", "caption overlaps the spotlighted text")
                 break
         if y1 < p[1] or y0 > p[1] + p[3]:

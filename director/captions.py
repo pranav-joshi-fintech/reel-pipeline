@@ -38,7 +38,10 @@ def sentences(toks: list[dict]) -> list[list[dict]]:
     return out
 
 
-def auto_mode(sent: list[dict], keys: set, last_stack_t: float, is_last: bool, gap_after: float) -> str:
+def auto_mode(sent: list[dict], keys: set, last_stack_t: float, is_last: bool, gap_after: float,
+              base_rate: float = 3.0) -> str:
+    """phrase by default; hold for a short line that lands; stack only for a real rush: faster than this speaker's own
+    usual pace, long enough to fill a screen, and never the opening line (the hook is read, not skimmed)."""
     n = len(sent)
     dur = max(0.2, sent[-1]["b"] - sent[0]["a"])
     rate = n / dur
@@ -46,7 +49,8 @@ def auto_mode(sent: list[dict], keys: set, last_stack_t: float, is_last: bool, g
     has_key = any(t["i"] in keys for t in sent)
     if n <= 5 and (has_key or gap_after >= 0.3 or is_last or any(re.search(r"\d", t["text"]) for t in sent)):
         return "hold"
-    if sent[0]["a"] - last_stack_t > 6 and ((n >= 12 and rate >= 3.3) or (commas >= 2 and n >= 10)):
+    rushed = rate >= max(3.3, 1.15 * base_rate)
+    if sent[0]["a"] > 3.0 and sent[0]["a"] - last_stack_t > 6 and ((n >= 12 and rushed) or (commas >= 2 and n >= 10 and rate >= base_rate)):
         return "stack"
     return "phrase"
 
@@ -106,6 +110,10 @@ def build_pages(toks: list[dict], plan: dict, emph: set, layout_at, lay_frames: 
     def crosses(a, b):
         return any(fr(a) < f <= fr(b) for f in lay_frames)
 
+    # the speaker's usual pace (median over sentences), so "rushed" is relative to them
+    rates = sorted(len(x) / max(0.2, x[-1]["b"] - x[0]["a"]) for x in sentences(toks) if len(x) >= 4)
+    base_rate = rates[len(rates) // 2] if rates else 3.0
+
     # beats: director-forced runs first, the rest sentence by sentence
     beats: list[tuple[str, list[dict]]] = []
     free: list[dict] = []
@@ -119,7 +127,7 @@ def build_pages(toks: list[dict], plan: dict, emph: set, layout_at, lay_frames: 
             nxt_a = sents[k + 1][0]["a"] if k + 1 < len(sents) else None
             gap = (nxt_a - s[-1]["b"]) if nxt_a is not None else 1.0
             last_stack = max([b[1][-1]["b"] for b in beats if b[0] == "stack"], default=-99)
-            beats.append((auto_mode(s, emph, last_stack, nxt_a is None and t_is_last(s), gap), s))
+            beats.append((auto_mode(s, emph, last_stack, nxt_a is None and t_is_last(s), gap, base_rate), s))
         free = []
 
     last_i = toks[-1]["i"]

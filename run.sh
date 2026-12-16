@@ -3,6 +3,7 @@
 #   ./run.sh jobs/my-video                       # Claude directs and critiques (needs `claude` signed in)
 #   ./run.sh jobs/my-video --plan jobs/my-video/plan.json
 #   ./run.sh jobs/my-video --no-llm              # perception + brief only
+#   ./run.sh jobs/my-video --auto                # the built-in automatic director (no Claude needed)
 #   ./run.sh jobs/my-video --preview             # half-resolution render
 #   ./run.sh --sample react-usestate             # synthetic test job (testgen/scenarios.py; "all" for every one)
 set -euo pipefail

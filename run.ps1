@@ -10,6 +10,7 @@
   ./run.ps1 jobs\my-video                        # Claude directs and critiques (needs `claude` signed in)
   ./run.ps1 jobs\my-video -Plan jobs\my-video\plan.json   # render a plan you (or an agent) wrote
   ./run.ps1 jobs\my-video -NoLLM                 # perception + brief only: writes out\director\brief.md, then stops
+  ./run.ps1 jobs\my-video -Auto                  # the built-in automatic director (no Claude needed)
   ./run.ps1 jobs\my-video -Preview               # half-resolution render, for quick looks
   ./run.ps1 -Sample react-usestate               # generate a synthetic test job (see testgen\scenarios.py; "all" for every one)
 #>
@@ -18,6 +19,7 @@ param(
     [Parameter(Position = 0)][string]$Job,
     [string]$Plan,
     [switch]$NoLLM,
+    [switch]$Auto,
     [int]$Passes = -1,
     [string]$Model,
     [switch]$Preview,
@@ -76,6 +78,7 @@ if (-not $Job) { Get-Help $PSCommandPath -Examples; exit 1 }
 $cmd = @((Join-Path $Root 'reel.py'), $Job)
 if ($Plan) { $cmd += @('--plan', $Plan) }
 if ($NoLLM) { $cmd += '--no-llm' }
+if ($Auto) { $cmd += '--auto' }
 if ($Passes -ge 0) { $cmd += @('--passes', $Passes) }
 if ($Model) { $cmd += @('--model', $Model) }
 if ($Preview) { $cmd += '--preview' }

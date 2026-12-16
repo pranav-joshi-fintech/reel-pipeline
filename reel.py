@@ -35,6 +35,8 @@ from director.media import (AUDIO_EXT, VIDEO_EXT, classify, extract_audio, find_
 from director.perceive import (annotate_keyframe, content_bounds, face_track, ocr_keyframes, screen_analysis,
                                transcribe)
 from director.plan import SCHEMA, normalize
+from director.autoplan import audit, autoplan
+from director.speech import analyze as analyze_speech, brief_section as ear_section
 from director.util import ROOT, cached, die, dump, file_key, load, log, run
 
 
@@ -175,6 +177,7 @@ def main() -> int:
     ap.add_argument("--passes", type=int, default=2, help="critic passes (render, review, revise); 0 = none")
     ap.add_argument("--model", default="opus")
     ap.add_argument("--no-llm", action="store_true", help="never call claude; write the brief and stop if no --plan")
+    ap.add_argument("--auto", action="store_true", help="use the built-in automatic director instead of Claude (no LLM)")
     ap.add_argument("--preview", action="store_true", help="half-resolution final render (fast)")
     args = ap.parse_args()
     job = args.job.resolve()
@@ -202,27 +205,41 @@ def main() -> int:
     dump(ddir / "words.json", words)
     brief = build_brief(job, instructions, clips_info, words, per.get("ocr"), per.get("screen_an"), per.get("marked", []),
                         extras, None)
+    # the editor's ear: cuttable takes, stutters, stressed words (director/speech.py)
+    from director.media import read_wav
+    wav16 = out / "cache" / "voice16k.wav"
+    an = analyze_speech(words, read_wav(wav16) if wav16.exists() else None, 16000, instructions)
+    dump(ddir / "speech.json", an)
+    brief = brief.replace("## How a professional", ear_section(an, words) + "\n\n## How a professional", 1)
     (ddir / "brief.md").write_text(brief, encoding="utf-8")
     dump(ddir / "plan.schema.json", SCHEMA)
 
     use_llm = not args.no_llm
+    auto = args.auto
     if args.plan:
         raw = load(args.plan)
+    elif auto:
+        raw = autoplan(words, an, per, has_face, has_screen, instructions)
+        log("director: automatic (no LLM)")
     else:
-        try:
-            if not use_llm:
-                raise LLMUnavailable("--no-llm")
-            raw = ask(brief, SCHEMA, cwd=out, model=args.model, read_dirs=[out], label="director")
-        except LLMUnavailable as e:
-            log(f"director unavailable: {e}")
+        raw = None
+        if use_llm:
+            try:
+                raw = ask(brief, SCHEMA, cwd=out, model=args.model, read_dirs=[out], label="director")
+            except LLMUnavailable as e:
+                log(f"director unavailable: {e}")
+                log("director: using the automatic director instead (--no-llm stops at the brief)")
+                raw, auto = autoplan(words, an, per, has_face, has_screen, instructions), True
+        if raw is None:
             print(f"\nBrief written to {ddir / 'brief.md'} (format: {ddir / 'plan.schema.json'}).\n"
                   f"Write the plan to {ddir / 'plan.json'} and run again with --plan {ddir / 'plan.json'}")
             return 3
 
     history = []
-    passes = max(0, args.passes) if use_llm and not args.plan else 0
+    passes = max(0, args.passes) if use_llm and not args.plan and not auto else 0
     for attempt in range(passes + 1):
         plan, problems = normalize(raw, words, has_face, has_screen, text_ids, act_ids)
+        problems += audit(plan, words, an)
         # the caption look is the owner's choice, not the director's: clean unless the instructions ask for bold
         want_bold = bool(re.search(r"\b(bold|outlined|meme|mrbeast|hormozi)\b", instructions, re.I))
         if plan.get("caption_style", "clean") != ("bold" if want_bold else "clean"):

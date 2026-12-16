@@ -523,6 +523,10 @@ def compile_plan(plan: dict, words: list[dict], ctx: dict) -> dict:
             pnl = panel("split" if s["layout"] == "splitgraphic" else s["layout"], face_on)["face"]
             tm = out_to_master(fr(s["f"]) / FPS if False else s["f"] / FPS, segs)
             cx, cy, sc = face_cam(ctx.get("face_track") or [], tm, pnl, ctx.get("face_box"))
+            if s["layout"] == "face":  # tight = a punch-in close-up, wide = pulled back
+                zf = {"tight": 1.28, "wide": 0.86}.get(s.get("zoom"), 1.0)
+                cy += (1 - 1 / zf) * 0.06 * pnl[3] / sc if zf > 1 else 0  # keep the eyes high when punching in
+                sc *= zf
             prev_lay = shots[k - 1]["layout"] if k else None
             dur = SHRINK if s.get("shrink") else 0 if (k == 0 or s["hard"]) else MORPH
             keys.append({"f": s["f"], "cx": cx, "cy": cy, "s": sc, "dur": dur, "ease": "inout"})

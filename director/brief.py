@@ -10,6 +10,12 @@ CRAFT = """\
 
 Story
 - Hook in the first 2 s: start on the strongest line or the payoff, not on "hi" / "so today". The first kept word is the first thing heard.
+- A cold open is allowed and often best: keep ranges play in the order you list them, so you may put the payoff
+  sentence first and then play the story in order without it. Do it when the instructions ask for the payoff first, or
+  when the last line is clearly the strongest.
+- The "editor's ear" section lists what an automatic pass heard: setup chatter, sign-offs, abandoned takes, retakes,
+  tangents, stutters (with confidence), and the words the speaker stresses. Verify each against the transcript; it is
+  usually right about setup/sign-off/stutters, and you decide on tangents and judgement calls.
 - Cut setup chatter ("is this recording", countdowns, "okay so"), retakes (keep the LAST complete take of a repeated sentence), abandoned sentences, tangents, and the sign-off / "let me stop recording" tail. Keep the explanation intact: never cut a sentence in half so it stops making sense.
 - Keep a clear arc: hook -> what it is -> how / steps -> payoff or takeaway. Re-order ranges only if it makes a better hook.
 
@@ -56,6 +62,7 @@ FORMAT = """\
 - drop_words: single word indices inside kept ranges to remove (stutters like "the the", a false start of 1-3 words).
 - shots: [{at, layout, focus, zoom, graphic, why}] — the visual timeline. `at` is the word where the shot starts (snap to the start of a phrase). The first shot starts at the first kept word.
   layout: face | split | screen | pip | graphic | splitgraphic. focus: T# (text on screen), A# (an activity), "follow:A#", or "overview". zoom: tight | medium | wide.
+  On a face shot, zoom is the framing: "tight" is a punch-in close-up (use it for the line that lands), "medium" the normal frame, "wide" pulled back. A talking head should change framing every few seconds (alternate medium / tight on phrase boundaries).
 - spotlights: [{at, to, target: T# or A#, label}] — label is optional, <= 3 words.
 - keywords: [{at, to, text}].
 - graphics: [{id, kind, ...}] kinds:
