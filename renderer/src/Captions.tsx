@@ -53,7 +53,7 @@ export const Captions: React.FC<{pages: CapPage[]; theme: Theme}> = ({pages, the
 								fontWeight: serif ? 400 : undefined,
 								fontSize: serif ? size * 1.18 : undefined,
 								letterSpacing: serif ? '0' : undefined,
-								textShadow: '0 2px 14px rgba(0,0,0,0.45), 0 1px 3px rgba(0,0,0,0.35)',
+								textShadow: '0 0 22px rgba(0,0,0,0.6), 0 0 8px rgba(0,0,0,0.45), 0 2px 3px rgba(0,0,0,0.5)', // reads on light editors too
 							}}
 						>
 							{w.text}
