@@ -48,8 +48,13 @@ References: docs/editing-principles.md (the YouTube model video plus the Instagr
      or WebM alpha) and import them as video segments with in/out animations. (Remotion stays the motion-graphics
      engine.)
    - SFX: whoosh on moves, pop on appearances (CapCut library ids, or the local sfx files).
-3. **Register the draft.** Create a new folder under com.lveditor.draft. Check whether CapCut needs an entry in a
-   root meta file (e.g. `root_meta_info.json` in the Projects folder) for the project to show up.
+3. **Register the draft.** Create a new folder under com.lveditor.draft. CapCut lists projects from
+   `com.lveditor.draft/root_meta_info.json`, which has keys `all_draft_store[]`, `draft_ids` and `root_path`. Each
+   store entry holds:
+   - `draft_id` (must match the `draft_id` in the draft's draft_meta_info.json)
+   - `draft_name`, `draft_fold_path`, `draft_json_file`, `draft_cover`, `draft_root_path`
+   - timestamps and `draft_timeline_materials_size` (check the rest of an entry when implementing)
+   Append an entry (after backing up the file) or test whether CapCut picks up the folder alone on restart.
 4. Add `-Export capcut` to reel.py/run.ps1, test on gen-react-usestate, and open it in CapCut.
    Rule: CapCut must be closed while writing, and always write a new draft, never edit the user's own.
 
