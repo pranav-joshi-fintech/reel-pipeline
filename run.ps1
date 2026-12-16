@@ -1,20 +1,27 @@
 <#
 .SYNOPSIS
-  Edit a folder of clips + an instructions .txt/.md into a vertical reel (out\reel.mp4).
+  Edit a folder of clips + instructions into a directed vertical reel (<job>\out\reel.mp4).
+
+.DESCRIPTION
+  Perception (transcript, face track, screen activity, OCR) -> a director plan written by Claude -> a frame-exact
+  Remotion render -> automatic checks + Claude critic -> revised plan, for -Passes rounds.
 
 .EXAMPLE
-  ./run.ps1 jobs\my-video              # plan with Claude, render
-  ./run.ps1 jobs\my-video -NoClaude    # defaults only: cut silences, captions, mix
-  ./run.ps1 jobs\my-video -Plan jobs\my-video\out\plan.json   # re-render after editing the plan
-  ./run.ps1 -Sample                    # generate jobs\sample (facecam + screen recording) to try it
+  ./run.ps1 jobs\my-video                        # Claude directs and critiques (needs `claude` signed in)
+  ./run.ps1 jobs\my-video -Plan jobs\my-video\plan.json   # render a plan you (or an agent) wrote
+  ./run.ps1 jobs\my-video -NoLLM                 # perception + brief only: writes out\director\brief.md, then stops
+  ./run.ps1 jobs\my-video -Preview               # half-resolution render, for quick looks
+  ./run.ps1 -Sample react-usestate               # generate a synthetic test job (see testgen\scenarios.py; "all" for every one)
 #>
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)][string]$Job,
-    [switch]$NoClaude,
-    [string]$Model,
     [string]$Plan,
-    [switch]$Sample
+    [switch]$NoLLM,
+    [int]$Passes = -1,
+    [string]$Model,
+    [switch]$Preview,
+    [string]$Sample
 )
 $ErrorActionPreference = 'Stop'
 $Root = $PSScriptRoot
@@ -29,6 +36,7 @@ if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
     $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
     if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { throw 'ffmpeg still not found: open a new terminal and rerun.' }
 }
+if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'Node.js 18+ is needed for the renderer: winget install OpenJS.NodeJS.LTS' }
 
 $req = Join-Path $Root 'requirements.txt'
 $stamp = Join-Path $Venv ('.req-' + (Get-FileHash $req).Hash.Substring(0, 12))
@@ -41,16 +49,35 @@ if (-not (Test-Path $stamp)) {
     New-Item -ItemType File -Force $stamp | Out-Null
 }
 
+$renderer = Join-Path $Root 'renderer'
+if (-not (Test-Path (Join-Path $renderer 'node_modules'))) {
+    Write-Host '==> Installing the Remotion renderer (npm ci)'
+    Push-Location $renderer; try { npm ci --no-audit --no-fund; if ($LASTEXITCODE) { throw 'npm ci failed' } } finally { Pop-Location }
+}
+
+function Get-Model([string]$Url, [string]$Dest) {
+    if (Test-Path $Dest) { return }
+    New-Item -ItemType Directory -Force (Split-Path $Dest) | Out-Null
+    Write-Host "==> Downloading $(Split-Path $Dest -Leaf)"
+    Invoke-WebRequest -Uri $Url -OutFile "$Dest.part"
+    Move-Item "$Dest.part" $Dest
+}
+Get-Model 'https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx' `
+    (Join-Path $Root '.cache\models\face_detection_yunet_2023mar.onnx')
+
 if ($Sample) {
-    $Job = Join-Path $Root 'jobs\sample'
-    & $Py (Join-Path $Root 'scripts\make_sample.py') $Job
-    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    Get-Model 'https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx' (Join-Path $Root '.cache\kokoro\kokoro-v1.0.onnx')
+    Get-Model 'https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin' (Join-Path $Root '.cache\kokoro\voices-v1.0.bin')
+    & $Py (Join-Path $Root 'testgen\make.py') $Sample
+    exit $LASTEXITCODE
 }
 if (-not $Job) { Get-Help $PSCommandPath -Examples; exit 1 }
 
 $cmd = @((Join-Path $Root 'reel.py'), $Job)
-if ($NoClaude) { $cmd += '--no-claude' }
-if ($Model) { $cmd += @('--model', $Model) }
 if ($Plan) { $cmd += @('--plan', $Plan) }
+if ($NoLLM) { $cmd += '--no-llm' }
+if ($Passes -ge 0) { $cmd += @('--passes', $Passes) }
+if ($Model) { $cmd += @('--model', $Model) }
+if ($Preview) { $cmd += '--preview' }
 & $Py @cmd
 exit $LASTEXITCODE

@@ -3,3 +3,7 @@
 __pycache__/
 jobs/*
 !jobs/_template/
+.cache/
+renderer/node_modules/
+renderer/.bundle/
+.remotion/

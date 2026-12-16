@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<!-- Deterministic fake desktop for test footage. window.setup(scene) once, then window.render(t) per frame. -->
+<html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:100vw;height:100vh;overflow:hidden;font-family:"Segoe UI",system-ui,sans-serif;background:#1e1e1e;color:#ccc}
+#taskbar{position:absolute;left:0;right:0;bottom:0;height:48px;background:#202020;border-top:1px solid #333;display:flex;align-items:center;justify-content:center;gap:14px}
+#taskbar i{width:28px;height:28px;border-radius:6px;background:#3a3a3a;display:block}
+#taskbar .clock{position:absolute;right:16px;font-size:13px;color:#ddd;text-align:right;line-height:1.2}
+#app{position:absolute;left:0;top:0;right:0;bottom:48px}
+/* ide */
+.ide{display:grid;grid-template-columns:52px 260px 1fr;grid-template-rows:34px 1fr 0px 24px;height:100%}
+.ide.term{grid-template-rows:34px 1fr 300px 24px}
+.title{grid-column:1/4;background:#323233;display:flex;align-items:center;padding-left:14px;font-size:13px;color:#ccc;gap:18px}
+.act{background:#333;grid-row:2/4}
+.side{background:#252526;grid-row:2/4;padding:10px 0;font-size:14px}
+.side div{padding:3px 18px;white-space:nowrap}
+.side .h{font-size:11px;letter-spacing:1px;color:#bbb;padding-bottom:8px}
+.side .on{background:#37373d;color:#fff}
+.main{display:flex;flex-direction:column;overflow:hidden;background:#1e1e1e}
+.tabs{height:36px;background:#252526;display:flex}
+.tabs div{padding:9px 18px;font-size:13px;background:#2d2d2d;color:#999;border-right:1px solid #252526}
+.tabs .on{background:#1e1e1e;color:#fff}
+.code{flex:1;overflow:hidden;position:relative;font-family:Consolas,"Cascadia Mono",monospace;font-size:var(--fs,17px);line-height:1.55}
+.code .ln{display:flex;white-space:pre}
+.code .n{width:64px;text-align:right;padding-right:22px;color:#6e7681;flex:none}
+.code .sel{background:#264f78}
+.caret{display:inline-block;width:2px;height:1.2em;background:#aeafad;vertical-align:text-bottom;margin-left:-1px}
+.k{color:#569cd6}.s{color:#ce9178}.c{color:#6a9955}.f{color:#dcdcaa}.num{color:#b5cea8}.t{color:#4ec9b0}.p{color:#ffd700}
+.termp{grid-column:3;background:#1e1e1e;border-top:1px solid #444;padding:8px 18px;font-family:Consolas,monospace;font-size:15px;white-space:pre;overflow:hidden;color:#ccc}
+.termp .th{font-family:"Segoe UI";font-size:12px;color:#fff;letter-spacing:1px;margin-bottom:8px}
+.status{grid-column:1/4;background:#007acc;color:#fff;font-size:12px;display:flex;align-items:center;padding:0 12px;gap:24px}
+/* browser */
+.br{display:flex;flex-direction:column;height:100%;background:#fff;color:#1f2328}
+.br .bar{height:84px;background:#dee1e6;flex:none}
+.br .url{margin:46px 0 0 120px;width:60%;height:30px;border-radius:15px;background:#fff;font-size:14px;color:#333;padding:6px 16px}
+.br .page{flex:1;overflow:hidden;position:relative}
+.br .inner{position:absolute;left:0;right:0;top:0;padding:40px 22%;font-size:18px;line-height:1.7}
+.br h1{font-size:40px;margin:10px 0 18px}.br h2{font-size:28px;margin:34px 0 12px;border-bottom:1px solid #ddd;padding-bottom:6px}
+.br p{margin:12px 0}.br pre{background:#f6f8fa;border-radius:6px;padding:16px;font-family:Consolas,monospace;font-size:16px;line-height:1.5;margin:14px 0}
+.br mark{background:#b3d4fc;color:inherit}
+.br .hl{background:#fff3b0 !important;outline:3px solid #f5c400}
+.br .btn{display:inline-block;background:#2da44e;color:#fff;padding:10px 22px;border-radius:6px;font-weight:600;margin:10px 0}
+.br .btn.down{background:#22863a}
+.br .card{border:1px solid #ddd;border-radius:10px;padding:18px;margin:14px 0}
+#cursor{position:absolute;left:0;top:0;width:22px;height:32px;z-index:99;pointer-events:none}
+</style></head><body><div id="app"></div>
+<div id="taskbar"><i></i><i></i><i></i><i></i><i></i><i></i><div class="clock">1:27 PM<br>07/12/2026</div></div>
+<svg id="cursor" viewBox="0 0 22 32"><path d="M1 1 L1 25 L7 19 L11 29 L15 27 L11 18 L19 18 Z" fill="#fff" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/></svg>
+<script>
+const KW=/\b(const|let|var|function|return|if|else|for|while|import|from|export|default|def|class|async|await|new|try|except|in|of|True|False|None|null|true|false|useState|useEffect|print|self)\b/;
+function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;")}
+function hl(line){
+  // tiny tokenizer: comments, strings, numbers, keywords, calls
+  let out="",i=0;
+  const m=line.match(/^(.*?)(\/\/.*|#.*)$/);
+  let body=line,com="";
+  if(m && !/["'`]/.test(m[1].slice(-1))){body=m[1];com=m[2]}
+  const re=/("[^"]*"?|'[^']*'?|`[^`]*`?)|(\b\d+(\.\d+)?\b)|(\b[A-Za-z_]\w*\b)(\s*\()?|([^"'`\w]+)/g;let t;
+  while((t=re.exec(body))){
+    if(t[1])out+=`<span class=s>${esc(t[1])}</span>`;
+    else if(t[2])out+=`<span class=num>${t[2]}</span>`;
+    else if(t[4]){const w=t[4];
+      if(KW.test(w)&&w.match(KW)[0]===w)out+=`<span class=k>${w}</span>`;
+      else if(t[5])out+=`<span class=f>${w}</span>`;
+      else if(/^[A-Z]/.test(w))out+=`<span class=t>${w}</span>`;
+      else out+=esc(w);
+      if(t[5])out+=esc(t[5]);}
+    else out+=esc(t[6]);
+  }
+  return out+(com?`<span class=c>${esc(com)}</span>`:"");
+}
+let S=null;
+window.setup=function(scene){S=scene};
+function ease(x){return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2}
+// state at time t: replay actions
+function state(t){
+  const st={file:S.file||"index.js",lines:(S.code||"").split("\n"),caret:null,sel:null,term:[],showTerm:!!S.term,
+            scroll:0,cursor:S.cursor0||[960,540],marks:[],down:false,url:S.url||"",page:S.page||""};
+  for(const a of S.actions){
+    if(a.t>t)break;
+    const p=Math.min(1,(t-a.t)/(a.d||0.001));
+    if(a.type==="type"){ // type text at end of line a.line (1-based); "\n" inserts lines
+      const n=Math.floor(a.text.length*p);const txt=a.text.slice(0,n);
+      const ln=a.line-1;const base=st.lines[ln]??"";
+      const parts=(base+txt).split("\n");st.lines.splice(ln,1,...parts);
+      st.caret=[ln+parts.length-1,parts[parts.length-1].length];st.sel=null}
+    else if(a.type==="caret"){st.caret=[a.line-1,a.col??(st.lines[a.line-1]||"").length]}
+    else if(a.type==="select"){st.sel=[a.from-1,a.to-1];st.caret=null}
+    else if(a.type==="deselect"){st.sel=null}
+    else if(a.type==="move"){const e=ease(p);const from=a._from||st.cursor;a._from=a._from||null;
+      st.cursor=[st.cursor[0]+(a.to[0]-st.cursor[0])*e,st.cursor[1]+(a.to[1]-st.cursor[1])*e]}
+    else if(a.type==="click"){st.down=(t-a.t)<0.12}
+    else if(a.type==="term"){st.showTerm=true;const n=Math.floor(a.text.length*Math.min(1,p));st.term.push(...a.text.slice(0,n).split("\n"))}
+    else if(a.type==="out"){st.showTerm=true;st.term.push(...a.text.split("\n"))}
+    else if(a.type==="scroll"){st.scroll=st.scroll+(a.by)*ease(p)}
+    else if(a.type==="mark"){st.marks.push(a.id)}
+    else if(a.type==="unmark"){st.marks=st.marks.filter(m=>m!==a.id)}
+    else if(a.type==="file"){st.file=a.name;st.lines=a.code.split("\n");st.caret=null;st.sel=null;st.scroll=0}
+    else if(a.type==="page"){st.page=a.html;st.url=a.url||st.url;st.scroll=0}
+  }
+  return st;
+}
+window.render=function(t){
+  const st=state(t),app=document.getElementById("app");
+  if(S.mode==="browser"){
+    app.innerHTML=`<div class=br><div class=bar><div class=url>${st.url}</div></div><div class=page><div class=inner style="top:${-st.scroll}px">${st.page}</div></div></div>`;
+    for(const id of st.marks){const el=document.getElementById(id);if(el)el.classList.add('hl')}
+  }else{
+    const files=(S.files||[st.file]).map(f=>`<div class="${f===st.file?"on":""}">${f}</div>`).join("");
+    let code="";
+    const first=Math.floor(st.scroll);
+    st.lines.forEach((l,i)=>{if(i<first)return;
+      const sel=st.sel&&i>=st.sel[0]&&i<=st.sel[1];
+      let h=hl(l);
+      if(st.caret&&st.caret[0]===i){const c=st.caret[1];h=hl(l.slice(0,c))+`<span class=caret style="opacity:${Math.floor(t*2)%2&&!(S.typingAt&&0)?1:1}"></span>`+hl(l.slice(c))}
+      code+=`<div class="ln${sel?" sel":""}"><span class=n>${i+1}</span><span>${h||" "}</span></div>`});
+    app.innerHTML=`<div class="ide${st.showTerm?" term":""}"><div class=title><span>File</span><span>Edit</span><span>Selection</span><span>View</span><span>Go</span><span>Run</span><span>Terminal</span><span style="margin-left:30%">${S.project||"my-app"}</span></div>
+      <div class=act></div><div class=side><div class=h>EXPLORER</div>${files}</div>
+      <div class=main><div class=tabs><div class=on>${st.file}</div></div><div class=code style="--fs:${S.fs||17}px;padding-top:6px">${code}</div></div>
+      ${st.showTerm?`<div class=termp><div class=th>TERMINAL</div>${esc(st.term.slice(-14).join("\n"))}</div>`:""}
+      <div class=status><span>main</span><span>Ln ${(st.caret?st.caret[0]+1:1)}, Col ${(st.caret?st.caret[1]+1:1)}</span></div></div>`;
+  }
+  const c=document.getElementById("cursor");
+  c.style.transform=`translate(${st.cursor[0]}px,${st.cursor[1]}px) scale(${st.down?0.9:1})`;
+};
+</script></body></html>

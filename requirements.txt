@@ -1,6 +1,14 @@
+# perception
 faster-whisper>=1.1
-opencv-python-headless>=4.8,<5
-numpy
-pillow
 nvidia-cublas-cu12; sys_platform == "win32"
 nvidia-cudnn-cu12>=9,<10; sys_platform == "win32"
+opencv-python-headless>=4.10,<5
+rapidocr>=3.4
+onnxruntime>=1.20
+rapidfuzz>=3
+numpy
+pillow
+# test footage generator (testgen/make.py) only
+kokoro-onnx>=0.4
+soundfile
+playwright>=1.45
