@@ -52,7 +52,54 @@ for x in range(10):
 <p>Comprehensions can contain complex expressions and nested functions.</p>
 """
 
+
+SLOW = """import numpy as np
+
+nums = range(1_000_000)
+
+# the usual way
+squares = []
+for n in nums:
+    squares.append(n * n)
+
+"""
+
 SCENARIOS = {
+    "showcase": {
+        "kind": "face+screen",
+        "voice": "am_michael",
+        "instructions": """A punchy coding tip: why Python loops are slow and what to use instead. Professional, not cheap.
+Show the code as I write it and the benchmark numbers. Make the 100x pop, chart the three timings.
+Plug learnwithzero.com at the end and show the site. Blur the background behind me.
+Lower third when I start: Pranav J, "builds things with Python".""",
+        "scene": {"mode": "ide", "file": "bench.py", "files": ["bench.py", "README.md"], "project": "speed",
+                  "code": SLOW, "term": True, "cursor0": [1250, 640]},
+        "beats": [
+            {"say": "Okay, is it recording? Yeah. Okay.", "pause": 1.4},
+            {"say": "Your Python loop is probably a hundred times slower than it needs to be.", "pause": 0.5},
+            {"say": "Here's the usual way. A for loop that, uh, that appends one square at a time.", "pause": 0.4,
+             "do": [{"type": "move", "to": [560, ly(7)], "at": 0.6, "d": 0.8}, {"type": "select", "from": 6, "to": 8, "at": 1.6}]},
+            {"say": "Wait, no. Let me redo that.", "pause": 0.8, "do": [{"type": "deselect", "at": 0.2}]},
+            {"say": "Here's the usual way. A for loop that appends one square at a time.", "pause": 0.4,
+             "do": [{"type": "move", "to": [560, ly(7)], "at": 0.4, "d": 0.7}, {"type": "select", "from": 6, "to": 8, "at": 1.4}]},
+            {"say": "Swap it for a list comprehension, and it's already about twice as fast.", "pause": 0.4,
+             "do": [{"type": "deselect", "at": 0.0}, {"type": "caret", "line": 10, "at": 0.2},
+                    {"type": "type", "line": 10, "text": "squares = [n * n for n in nums]", "at": 0.5, "d": 2.4}]},
+            {"say": "But if your data is numbers, use numpy.", "pause": 0.4,
+             "do": [{"type": "type", "line": 10, "text": "\nsquares = np.arange(1_000_000) ** 2", "at": 0.3, "d": 2.0}]},
+            {"say": "Let's time all three on a million numbers.", "pause": 1.2,
+             "do": [{"type": "move", "to": [700, 920], "at": 0.3, "d": 0.6}, {"type": "click", "at": 0.9},
+                    {"type": "term", "text": "$ python bench.py", "at": 1.0, "d": 0.9}]},
+            {"say": "The loop took ninety milliseconds. The comprehension, fifty. And numpy? One.", "pause": 0.6,
+             "do": [{"type": "out", "text": "loop            92 ms\ncomprehension   51 ms\nnumpy            1 ms", "at": 0.2}]},
+            {"say": "Because the loop pays for everything, every single time. The lookups, the method calls, the type checks, the temporary objects, all of it, a million times.", "pause": 0.4, "speed": 1.25},
+            {"say": "Numpy does the whole thing in one go, in C.", "pause": 0.6},
+            {"say": "If you want to actually learn this stuff by building real projects, check out learn with zero dot com.", "pause": 0.3},
+            {"say": "They train you for the hottest roles, and you build projects in a simulated world.", "pause": 0.4},
+            {"say": "Use numpy. Your laptop will thank you.", "pause": 1.0},
+            {"say": "Okay, I'm stopping.", "pause": 1.0},
+        ],
+    },
     "react-usestate": {
         "kind": "face+screen",
         "voice": "am_michael",

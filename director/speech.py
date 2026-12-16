@@ -164,6 +164,20 @@ def cut_candidates(words: list[dict], sents: list[dict]) -> list[dict]:
                 out.append({"from": s["from"], "to": s["to"], "kind": "retake", "conf": 0.85 if sim >= 82 or cut_off else 0.7,
                             "why": f"redone by the next take (similarity {sim:.0f}{', cut off' if cut_off else ''}): keep the last complete take"})
                 break
+    # a failed take can be several sentences long: "Here's X. A, uh, B. Wait, let me redo that. Here's X. A B." The redo
+    # starts right after the abandon; everything back to the sentence it repeats is the failed take
+    for j, s in enumerate(sents):
+        if not any(c["from"] == s["from"] and c["kind"] == "abandoned" for c in out) or j + 1 >= len(sents):
+            continue
+        redo = " ".join(_lead(low[j + 1].split()))
+        for i in range(j - 1, max(-1, j - 5), -1):
+            first = " ".join(_lead(low[i].split()))
+            if len(first.split()) >= 2 and len(redo.split()) >= 2 and fuzz.ratio(first, redo[:len(first) + 12]) >= 75:
+                for m in range(i, j):
+                    if not any(c["from"] == sents[m]["from"] for c in out):
+                        out.append({"from": sents[m]["from"], "to": sents[m]["to"], "kind": "retake", "conf": 0.88,
+                                    "why": "part of the take the speaker abandons and redoes right after"})
+                break
     # tangents: an opener ("by the way") through the sentence that closes it ("anyway") or just that sentence
     for k, s in enumerate(sents):
         if any(re.search(p, low[k]) for p in TANGENT_OPEN):
