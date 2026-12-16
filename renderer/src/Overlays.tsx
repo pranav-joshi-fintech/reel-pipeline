@@ -1,3 +1,4 @@
+import {LowerThird} from './Motion';
 import React from 'react';
 import {interpolate, useCurrentFrame} from 'remotion';
 import {easeIn, easeOut, fadeInOut} from './anim';
@@ -65,19 +66,22 @@ export const SourceOverlays: React.FC<{overlays: Overlay[]; scale: number; theme
 	);
 };
 
-/** Overlays in output coordinates (1080x1920). */
+/** Overlays in output coordinates (the frame size of the format). */
 export const OutputOverlays: React.FC<{overlays: Overlay[]; theme: Theme}> = ({overlays, theme}) => {
 	const frame = useCurrentFrame();
 	return (
 		<>
 			{overlays.map((o, i) => {
 				if (frame < o.from || frame >= o.to) return null;
+				if (o.kind === 'lowerthird') {
+					return <LowerThird key={i} title={o.text} sub={o.sub} from={o.from} to={o.to} x={o.x} y={o.y} scale={o.scale ?? 1} theme={theme} />;
+				}
 				if (o.kind === 'title') {
 					const local = frame - o.from;
 					const enter = easeOut(Math.min(1, local / 8));
 					const a = fadeInOut(frame, o.from, o.to, 4, 6);
 					return (
-						<div key={i} style={{position: 'absolute', left: 70, width: 940, top: o.y ?? 250, display: 'flex', justifyContent: 'center', opacity: a}}>
+						<div key={i} style={{position: 'absolute', left: o.x ?? 70, width: o.w ?? 940, top: o.y ?? 250, display: 'flex', justifyContent: 'center', opacity: a}}>
 							{theme.captionStyle !== 'bold' && theme.fontSerif ? (
 								<div
 									style={{
@@ -123,7 +127,7 @@ export const OutputOverlays: React.FC<{overlays: Overlay[]; theme: Theme}> = ({o
 					const rise = easeOut(Math.min(1, local / 8));
 					const a = fadeInOut(frame, o.from, o.to, 4, 6);
 					return (
-						<div key={i} style={{position: 'absolute', left: 60, width: 960, top: o.y, transform: `translateY(calc(-50% + ${(1 - rise) * 20}px))`, opacity: a, display: 'flex', justifyContent: 'center'}}>
+						<div key={i} style={{position: 'absolute', left: o.x ?? 60, width: o.w ?? 960, top: o.y, transform: `translateY(calc(-50% + ${(1 - rise) * 20}px))`, opacity: a, display: 'flex', justifyContent: 'center'}}>
 							<div
 								style={{
 									color: o.accent ? theme.accent : '#fff',
@@ -145,7 +149,7 @@ export const OutputOverlays: React.FC<{overlays: Overlay[]; theme: Theme}> = ({o
 					const pop = easeOut(Math.min(1, local / 7));
 					const a = fadeInOut(frame, o.from, o.to, 3, 5);
 					return (
-						<div key={i} style={{position: 'absolute', left: 60, width: 960, top: o.y, transform: `translateY(-50%) scale(${0.7 + 0.3 * pop})`, opacity: a, display: 'flex', justifyContent: 'center'}}>
+						<div key={i} style={{position: 'absolute', left: o.x ?? 60, width: o.w ?? 960, top: o.y, transform: `translateY(-50%) scale(${0.7 + 0.3 * pop})`, opacity: a, display: 'flex', justifyContent: 'center'}}>
 							<div
 								style={{
 									background: o.accent ? theme.accent : '#fff',

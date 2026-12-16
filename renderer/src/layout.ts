@@ -1,5 +1,5 @@
 import {ease, lerp, lerpRect} from './anim';
-import type {LayoutKey, LayoutName, Rect} from './types';
+import type {LayoutKey, LayoutName, PanelSet, Rect} from './types';
 
 export type Panels = {
 	content: Rect; // screen recording or graphic
@@ -16,7 +16,8 @@ export type Panels = {
 const W = 1080;
 const H = 1920;
 
-export function panelsFor(layout: LayoutName, splitTop: number, faceOn: 'top' | 'bottom' = 'bottom'): Omit<Panels, 'graphicMix' | 'graphicAmount'> {
+export function panelsFor(layout: LayoutName, splitTop: number, faceOn: 'top' | 'bottom' = 'bottom', table?: Record<string, PanelSet>): Omit<Panels, 'graphicMix' | 'graphicAmount'> {
+	if (table && table[layout]) return table[layout];
 	const full = {x: 0, y: 0, w: W, h: H};
 	const top = {x: 0, y: 0, w: W, h: splitTop};
 	const bottom = {x: 0, y: splitTop, w: W, h: H - splitTop};
@@ -43,17 +44,17 @@ export function panelsFor(layout: LayoutName, splitTop: number, faceOn: 'top' | 
 	}
 }
 
-export function layoutAt(keys: LayoutKey[], f: number, fps: number, splitTop: number): Panels {
+export function layoutAt(keys: LayoutKey[], f: number, fps: number, splitTop: number, table?: Record<string, PanelSet>): Panels {
 	let i = 0;
 	while (i + 1 < keys.length && keys[i + 1].f <= f) i++;
 	const k = keys[i];
-	const cur = panelsFor(k.layout, splitTop, k.faceOn);
+	const cur = panelsFor(k.layout, splitTop, k.faceOn, table);
 	const prevK = i > 0 ? keys[i - 1] : undefined;
 	const ga = (l: LayoutName) => (l === 'graphic' || l === 'splitgraphic' ? 1 : 0);
 	if (!prevK || k.dur <= 0 || f >= k.f + k.dur) {
 		return {...cur, graphic: k.graphic, graphicMix: 1, graphicAmount: ga(k.layout)};
 	}
-	const prev = panelsFor(prevK.layout, splitTop, prevK.faceOn);
+	const prev = panelsFor(prevK.layout, splitTop, prevK.faceOn, table);
 	const t = ease('inout', (f - k.f) / k.dur, fps, k.dur);
 	return {
 		content: lerpRect(prev.content, cur.content, t),

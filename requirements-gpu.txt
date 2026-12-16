@@ -1,0 +1,2 @@
+# Windows + NVIDIA GPU without a CUDA 12 toolkit on PATH (run.ps1 decides). ~740 MB.
+nvidia-cublas-cu12

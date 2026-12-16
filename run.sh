@@ -5,6 +5,8 @@
 #   ./run.sh jobs/my-video --no-llm              # perception + brief only
 #   ./run.sh jobs/my-video --auto                # the built-in automatic director (no Claude needed)
 #   ./run.sh jobs/my-video --preview             # half-resolution render
+#   ./run.sh jobs/my-video --format landscape    # 16:9 for YouTube (default: from the instructions, else 9:16)
+#   ./run.sh jobs/my-video --blur                # soften the room behind the speaker
 #   ./run.sh --sample react-usestate             # synthetic test job (testgen/scenarios.py; "all" for every one)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"

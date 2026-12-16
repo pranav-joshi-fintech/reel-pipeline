@@ -21,6 +21,45 @@ export function solveCamera(cam: Camera, panel: Rect, f: number, fps: number, pu
 	return {cx, cy, s};
 }
 
+/** Shallow depth of field without a segmentation model: everything but a feathered head-and-torso shape that follows
+ * the face track is seen through a blur. Drawn in source pixels, so it moves and scales with the camera. */
+const BackgroundBlur: React.FC<{blur: NonNullable<Camera['blur']>; frame: number; src: {width: number; height: number}}> = ({blur, frame, src}) => {
+	const tr = blur.track;
+	if (!tr.length) return null;
+	let i = 0;
+	while (i + 1 < tr.length && tr[i + 1].f <= frame) i++;
+	const a = tr[i];
+	const b = tr[i + 1] ?? a;
+	const u = b.f > a.f ? Math.min(1, Math.max(0, (frame - a.f) / (b.f - a.f))) : 0;
+	const L = (k: 'x' | 'y' | 'w' | 'h') => a[k] + (b[k] - a[k]) * u;
+	const x = L('x');
+	const y = L('y');
+	const w = L('w');
+	const h = L('h');
+	const pad = blur.px * 3;
+	const X = x + pad;
+	const Y = y + pad;
+	// hole = head (an ellipse a bit larger than the face box, hair included) + torso (a wide ellipse below it)
+	const head = `radial-gradient(ellipse ${w * 0.86}px ${h * 0.95}px at ${X}px ${Y - h * 0.08}px, transparent 72%, #000 100%)`;
+	const torso = `radial-gradient(ellipse ${w * 1.85}px ${h * 2.3}px at ${X}px ${Y + h * 2.35}px, transparent 74%, #000 100%)`;
+	return (
+		<div
+			style={{
+				position: 'absolute',
+				left: -pad,
+				top: -pad,
+				width: src.width + 2 * pad,
+				height: src.height + 2 * pad,
+				backdropFilter: `blur(${blur.px}px) saturate(1.05)`,
+				WebkitMaskImage: `${head}, ${torso}`,
+				maskImage: `${head}, ${torso}`,
+				WebkitMaskComposite: 'source-in',
+				maskComposite: 'intersect',
+			}}
+		/>
+	);
+};
+
 const CameraView: React.FC<{
 	props: RenderProps;
 	cam: Camera;
@@ -72,6 +111,7 @@ const CameraView: React.FC<{
 						/>
 					</Sequence>
 				))}
+				{cam.blur ? <BackgroundBlur blur={cam.blur} frame={frame} src={src} /> : null}
 				{(cam.masks ?? []).map((m, i) => (
 					<div key={i} style={{position: 'absolute', left: m.x, top: m.y, width: m.w, height: m.h, background: m.color}} />
 				))}
@@ -84,7 +124,7 @@ const CameraView: React.FC<{
 export const Reel: React.FC<RenderProps> = (props) => {
 	const frame = useCurrentFrame();
 	const {fps} = useVideoConfig();
-	const p = layoutAt(props.layouts, frame, fps, props.splitTop);
+	const p = layoutAt(props.layouts, frame, fps, props.splitTop, props.panels);
 	const seg = props.segments.find((s) => frame >= s.from && frame < s.to) ?? props.segments[props.segments.length - 1];
 	const graphics = Object.fromEntries(props.graphics.map((g) => [g.id, g]));
 	const g = p.graphic ? graphics[p.graphic] : undefined;
@@ -103,13 +143,20 @@ export const Reel: React.FC<RenderProps> = (props) => {
 			{props.face ? (
 				<CameraView props={props} cam={props.face} panel={p.face} radius={p.faceRadius} opacity={p.faceOpacity} punch={seg?.punch ?? 1} />
 			) : null}
-			{p.content.h > 4 && p.face.h > 4 && p.faceRadius === 0 ? <Seam y={Math.max(p.content.y + p.content.h, p.face.y)} theme={props.theme} /> : null}
+			{p.content.h > 4 && p.face.h > 4 && p.content.w > 4 && p.face.w > 4 && p.faceRadius === 0 ? <Seam a={p.content} b={p.face} /> : null}
 			<OutputOverlays overlays={props.overlays} theme={props.theme} />
 			<Captions pages={props.captions} theme={props.theme} />
 		</AbsoluteFill>
 	);
 };
 
-const Seam: React.FC<{y: number; theme: RenderProps['theme']}> = ({y}) => (
-	<div style={{position: 'absolute', left: 0, top: y - 2, width: 1080, height: 4, background: 'rgba(0,0,0,0.85)'}} />
-);
+/** The dark line where two panels meet: horizontal when stacked (portrait), vertical side by side (landscape). */
+const Seam: React.FC<{a: Rect; b: Rect}> = ({a, b}) => {
+	const sideBySide = Math.abs(a.y - b.y) < 2 && Math.abs(a.h - b.h) < 2;
+	if (sideBySide) {
+		const x = a.x < b.x ? a.x + a.w : b.x + b.w;
+		return <div style={{position: 'absolute', top: Math.min(a.y, b.y), left: x - 2, height: Math.max(a.h, b.h), width: 4, background: 'rgba(0,0,0,0.85)'}} />;
+	}
+	const y = a.y < b.y ? a.y + a.h : b.y + b.h;
+	return <div style={{position: 'absolute', left: Math.min(a.x, b.x), top: y - 2, width: Math.max(a.w, b.w), height: 4, background: 'rgba(0,0,0,0.85)'}} />;
+};

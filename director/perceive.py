@@ -17,6 +17,9 @@ FILLERS = {"um", "uh", "erm", "uhm", "umm", "hmm", "mm", "ah", "er", "mhm"}
 # --------------------------------------------------------------------------- speech
 
 def _cuda_dlls():
+    cuda = os.environ.get("CUDA_PATH")  # a CUDA toolkit install provides cuBLAS: no pip wheel needed
+    if cuda and (Path(cuda) / "bin").is_dir():
+        os.add_dll_directory(str(Path(cuda) / "bin"))
     try:
         import nvidia
         for d in Path(list(nvidia.__path__)[0]).glob("*/bin"):

@@ -1,6 +1,6 @@
 ---
 name: edit-reel
-description: Edit a folder of clips (facecam, screen recording) plus plain-text instructions into a vertical reel with this repo's reel.py. Use when asked to make, edit or fix a reel from a jobs/ folder.
+description: Edit a folder of clips (facecam, screen recording) plus plain-text instructions into a vertical reel (or a 16:9 video with `--format landscape`) with this repo's reel.py. Use when asked to make, edit or fix a reel from a jobs/ folder.
 ---
 
 Normally `./run.ps1 jobs\<name>` does everything (Claude directs through `claude -p`). When that is unavailable, or the
@@ -29,5 +29,9 @@ Tools worth reaching for in the plan (all documented in the brief's plan format)
   qualifiers. Unlisted words are captioned automatically.
 - a `browser` graphic `{id, kind: "browser", url, at}` whenever the speaker names a website: the real site is recorded
   and shown in a browser window. Take the URL's spelling from the instructions, not the transcript.
+  Add `steps: [{at, find, do}]` (do: highlight | hover | click | scroll) so the recording goes to what is being said;
+  copy `find` from the site outline in the brief.
+- `stat` (a number that counts up), `chart` (growing bars), `chapter` (a section card) graphics and `lower_thirds`
+  (a name / role tag) where they carry the point; `background_blur: true` when the room is busy.
 - a `media` graphic `{id, kind: "media", file: "inserts/<file>", caption?, at}` for a meme / GIF / picture from the
   job's `inserts/` folder, sparingly.

@@ -33,7 +33,14 @@ SCHEMA = {
             "at": {"type": "integer"}, "to": {"type": "integer"}, "text": {"type": "string"}}, "required": ["at", "to", "text"]}},
         "graphics": {"type": "array", "items": {"type": "object", "properties": {
             "id": {"type": "string"},
-            "kind": {"enum": ["flow", "list", "compare", "statement", "code", "browser", "media"]},
+            "kind": {"enum": ["flow", "list", "compare", "statement", "code", "browser", "media", "stat", "chapter", "chart"]},
+            "value": {"type": "string", "description": "stat: the number as written, e.g. 1,000 or 3.5"},
+            "prefix": {"type": "string"}, "suffix": {"type": "string"}, "label": {"type": "string"},
+            "number": {"type": "string", "description": "chapter: e.g. 01"},
+            "unit": {"type": "string"},
+            "bars": {"type": "array", "items": {"type": "object", "properties": {
+                "label": {"type": "string"}, "value": {"type": "number"}, "at": {"type": "integer"},
+                "highlight": {"type": "boolean"}}, "required": ["label", "value", "at"]}},
             "url": {"type": "string", "description": "browser: the site to record"},
             "file": {"type": "string", "description": "media: inserts/<file> (image, GIF or clip)"},
             "caption": {"type": "string"},
@@ -57,6 +64,10 @@ SCHEMA = {
                           "items": {"type": "object", "properties": {"from": {"type": "integer"}, "to": {"type": "integer"},
                                                                      "mode": {"enum": ["phrase", "word", "hold", "stack"]}},
                                     "required": ["from", "to", "mode"]}},
+        "background_blur": {"type": "boolean", "description": "soften the room behind the speaker (shallow depth of field)"},
+        "lower_thirds": {"type": "array", "items": {"type": "object", "properties": {
+            "at": {"type": "integer"}, "to": {"type": "integer"}, "title": {"type": "string"}, "sub": {"type": "string"}},
+            "required": ["at", "title"]}},
         "asides": {"type": "array", "items": {"type": "object", "properties": {"from": {"type": "integer"}, "to": {"type": "integer"}},
                                               "required": ["from", "to"]}},
         "emphasis": {"type": "array", "items": {"type": "integer"}, "description": "word indices shown in the second accent colour"},

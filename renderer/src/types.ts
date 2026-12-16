@@ -1,3 +1,5 @@
+import type {ChapterG, ChartG, StatG} from './Motion';
+
 // Render props: the compiled timeline that python (director/compile.py) writes. All times are output frames.
 
 export type Rect = {x: number; y: number; w: number; h: number};
@@ -14,6 +16,8 @@ export type Camera = {
 	bounds: Rect; // part of the source this camera may show (webcam rect inside an OBS capture, else the full frame)
 	keys: CamKey[];
 	masks?: (Rect & {color: string})[]; // source areas to paint over (the webcam overlay seen in the screen panel)
+	// background blur: the subject (face track, source px, per output frame) stays sharp, the room goes soft
+	blur?: {px: number; track: {f: number; x: number; y: number; w: number; h: number}[]};
 };
 
 export type LayoutName = 'face' | 'screen' | 'split' | 'pip' | 'graphic' | 'splitgraphic';
@@ -31,7 +35,8 @@ export type CapWord = {text: string; from: number; to: number; key?: boolean; to
 //   hold:   the whole line builds word by word and stays (impact: let it land)
 //   stack:  text keeps piling up and fills `region` (overwhelm, lists, a rush of information); older words dim
 export type CapMode = 'phrase' | 'word' | 'hold' | 'stack';
-export type CapPage = {from: number; to: number; y: number; words: CapWord[]; mode?: CapMode; size?: number; region?: Rect; align?: 'center' | 'left'};
+export type CapPage = {from: number; to: number; y: number; x?: number; w?: number; plate?: boolean; words: CapWord[]; mode?: CapMode; size?: number; region?: Rect; align?: 'center' | 'left'};
+export type PanelSet = {content: Rect; face: Rect; faceRadius: number; contentOpacity: number; faceOpacity: number};
 
 export type FlowNode = {id: string; label: string; at: number; icon?: string};
 export type Graphic =
@@ -43,13 +48,17 @@ export type Graphic =
 	// a real site, recorded in a headless browser (src: mp4 in the media dir), shown in a browser window
 	| {id: string; kind: 'browser'; url: string; title?: string; src?: string; vw?: number; vh?: number; at: number}
 	// a picture, GIF or clip dropped in (a meme, a screenshot): src in the media dir
-	| {id: string; kind: 'media'; src?: string; mw?: number; mh?: number; video?: boolean; caption?: string; at: number};
+	| {id: string; kind: 'media'; src?: string; mw?: number; mh?: number; video?: boolean; caption?: string; at: number}
+	| StatG
+	| ChapterG
+	| ChartG;
 
 export type Overlay =
 	| {kind: 'redact'; from: number; to: number; box: Rect} // SCREEN source px, blurred
 	| {kind: 'spotlight'; from: number; to: number; box: Rect; label?: string; dim?: number; labelSide?: 'right' | 'left' | 'top'} // box in SCREEN source px
-	| {kind: 'title'; from: number; to: number; text: string; y?: number}
-	| {kind: 'keyword'; from: number; to: number; text: string; y: number; accent?: boolean}
+	| {kind: 'title'; from: number; to: number; text: string; y?: number; x?: number; w?: number}
+	| {kind: 'keyword'; from: number; to: number; text: string; y: number; accent?: boolean; x?: number; w?: number}
+	| {kind: 'lowerthird'; from: number; to: number; text: string; sub?: string; x: number; y: number; scale?: number}
 	| {kind: 'flash'; from: number; to: number};
 
 export type Theme = {
@@ -75,4 +84,6 @@ export type RenderProps = {
 	graphics: Graphic[];
 	theme: Theme;
 	splitTop: number; // height of the content panel in split layouts
+	format?: 'portrait' | 'landscape';
+	panels?: Record<string, PanelSet>; // per layout, from the compiler (any frame size)
 };

@@ -177,6 +177,12 @@ def main() -> int:
     ap.add_argument("--passes", type=int, default=2, help="critic passes (render, review, revise); 0 = none")
     ap.add_argument("--model", default="opus")
     ap.add_argument("--no-llm", action="store_true", help="never call claude; write the brief and stop if no --plan")
+    ap.add_argument("--format", choices=["portrait", "landscape"],
+                    help="portrait 9:16 (Reels / Shorts / TikTok) or landscape 16:9 (YouTube). Default: from the "
+                         "instructions (\"landscape\", \"16:9\", \"YouTube video\"), else portrait")
+    ap.add_argument("--blur", action=argparse.BooleanOptionalAction, default=None,
+                    help="soften the room behind the speaker (default: when the instructions ask for a blurred "
+                         "background / bokeh / depth of field, or the plan sets background_blur)")
     ap.add_argument("--auto", action="store_true", help="use the built-in automatic director instead of Claude (no LLM)")
     ap.add_argument("--preview", action="store_true", help="half-resolution final render (fast)")
     args = ap.parse_args()
@@ -192,6 +198,13 @@ def main() -> int:
     ing = ingest(job, out)
     per = perceive(job, out, ing, instructions)
     ctx = context(ing, per, out)
+    fmt = args.format or ("landscape" if re.search(r"\b(landscape|16:9|horizontal|widescreen|youtube video|long-?form)\b",
+                                                   instructions, re.I) else "portrait")
+    ctx["format"] = fmt
+    log(f"format: {fmt}")
+    ctx["blur_cli"] = args.blur
+    ctx["blur"] = bool(re.search(
+        r"\b(blur(red)?( the)? (back ?ground|room|bg)|background blur|bokeh|depth of field|portrait mode)\b", instructions, re.I))
     words = per["words"]
     if not words:
         die("no speech found in the voice track")
@@ -204,7 +217,7 @@ def main() -> int:
     ddir.mkdir(parents=True, exist_ok=True)
     dump(ddir / "words.json", words)
     brief = build_brief(job, instructions, clips_info, words, per.get("ocr"), per.get("screen_an"), per.get("marked", []),
-                        extras, None)
+                        extras, None, fmt)
     # the editor's ear: cuttable takes, stutters, stressed words (director/speech.py)
     from director.media import read_wav
     wav16 = out / "cache" / "voice16k.wav"
@@ -262,6 +275,7 @@ def main() -> int:
         video = render(props, out, f"v{attempt}", 0.5 if (args.preview or not final) else 1.0)
         reel = out / ("reel.mp4" if final else f"draft{attempt}.mp4")
         mux(video, out / "cache" / "mix.wav", reel)
+        video.unlink(missing_ok=True)  # the silent render is inside the muxed file now: keep the job folder small
         checks = C.auto_checks(props, meta, words, screen_em(per.get("ocr") or {"frames": []}), mixinfo)
         frames = C.review_frames(props, meta)
         sheets = C.contact_sheets(reel, frames, ddir / f"review{attempt}")
@@ -269,6 +283,8 @@ def main() -> int:
         dump(ddir / f"review{attempt}.json", rep)
         history.append(rep)
         if final:
+            for d in out.glob("draft*.mp4"):  # earlier passes, superseded by reel.mp4
+                d.unlink(missing_ok=True)
             break
         prompt = (brief + "\n\n# Critique pass\nThis is the plan you (the director) wrote:\n```json\n" + json.dumps(plan) +
                   "\n```\nThe shots as rendered (measured):\n" + C.shot_table(props, screen_em(per.get("ocr") or {"frames": []})) +

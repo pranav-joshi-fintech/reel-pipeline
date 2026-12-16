@@ -1,12 +1,13 @@
 # reel-pipeline
 
-**An AI video editor for vertical reels.** Drop your raw clips (a facecam, a screen recording, or both) into a folder
-with a few plain-English instructions, and you get back an edited 9:16 reel. It:
+**An AI video editor for reels and YouTube videos.** Drop your raw clips (a facecam, a screen recording, or both) into a
+folder with a few plain-English instructions, and you get back an edited video: a 9:16 reel, or a 16:9 YouTube video.
+It:
 - cuts setup chatter, retakes and filler;
 - zooms into the screen recording on exactly what you're talking about;
 - cuts to your face for the hook and the takeaway;
-- draws diagrams for concepts;
-- shows websites you mention;
+- draws diagrams for concepts, and animates the numbers, charts and chapter titles that carry the story;
+- shows websites you mention, recorded live, with the cursor going to whatever you're talking about;
 - captions it all the way a human editor would.
 
 ```powershell
@@ -58,7 +59,13 @@ The first run takes a while because it:
 - installs the renderer in `renderer/node_modules`;
 - downloads a small face-detection model.
 
-On Windows, `run.ps1` also installs ffmpeg with winget if it's missing. The finished video is
+On Windows, `run.ps1` also installs ffmpeg with winget if it's missing. GPU transcription uses the CUDA 12 runtime
+if it's already installed; otherwise `run.ps1` adds only the cuBLAS wheel (`requirements-gpu.txt`), not the 1 GB+
+cuDNN one.
+
+**Disk use stays small** (about 2 GB for everything, mostly the Python and Node packages): renderer bundles are
+deleted after each render, intermediate videos are removed once the final one is muxed, and website recordings are
+cached once per URL and script in `.cache/browser/` (delete that folder any time). The finished video is
 `jobs/<name>/out/reel.mp4`.
 
 Don't have the Claude CLI? Run with `-Auto` (`--auto`): a built-in automatic director edits the video without any
@@ -164,13 +171,27 @@ typing, scrolling, output appearing, the pointer. Then it:
 **Layouts.**
 - Face, split (screen above your face), full screen, and picture-in-picture.
 - Generated graphics: flow diagrams, lists, comparisons, statements and code cards.
+- Motion graphics: a **stat** that counts up as the number is said, **bar charts** whose bars grow as each one is
+  mentioned, **chapter cards** for section breaks, and **lower thirds** (a name / role tag over your face). The
+  automatic director spots numbers that carry the point ("a thousand calls", "3x faster", "90 percent") by itself.
+
+**Two formats.** Portrait 9:16 for Reels / Shorts / TikTok, or landscape 16:9 for YouTube (`-Format landscape`, or
+just say "landscape" / "YouTube video" in your instructions). In landscape, a split puts the screen on the left and
+your face in a column on the right, and picture-in-picture is a round bubble in the corner.
+
+**Background blur.** `-Blur` (or "blur the background" in the instructions) softens the room behind you like a
+shallow depth of field. The sharp area follows your face track, so no segmentation model or extra download is
+needed.
 
 The first time the video leaves the full-frame face, it doesn't cut away. Your face shrinks into its new spot while the
 content grows in.
 
 **Websites, live.** When you mention a site, the director can show it. The real site is recorded in a headless
-browser, showing the URL being typed, the page loading and a smooth scroll, and it plays inside a browser window.
-Recordings are cached in `.cache/browser/`.
+browser and plays inside a browser window: the URL is typed, the page loads, then it scrolls. The recording follows
+the narration. The director reads the page's headings and buttons first, and when you talk about one, the page
+glides to it, a cursor moves onto it and a highlight ring draws around it (or it's clicked, opening a tab or the
+next page). The recording is made at the exact shape of the window it's shown in, so it fills the frame in both
+formats. Recordings are cached in `.cache/browser/`.
 
 **Memes and inserts.** Files in `inserts/` can pop in for a beat. GIFs are converted so they play frame-exactly.
 
@@ -279,11 +300,13 @@ a mistake, so it stays fixed.
 ./run.ps1 jobs\my-video -NoLLM                          # perception + brief only, then stop
 ./run.ps1 jobs\my-video -Auto                           # automatic director, no Claude
 ./run.ps1 jobs\my-video -Model sonnet                   # a different Claude model for the director
+./run.ps1 jobs\my-video -Format landscape               # 16:9 YouTube video (default: from the instructions)
+./run.ps1 jobs\my-video -Blur                           # soften the room behind the speaker
 ./run.ps1 -Sample all                                   # every synthetic test job (testgen/scenarios.py)
 ```
 
 `run.sh` takes the same options as lowercase long flags: `--preview`, `--passes 0`, `--plan ...`, `--no-llm`, `--auto`,
-`--model ...`, `--sample ...`.
+`--model ...`, `--format landscape`, `--blur`, `--sample ...`.
 
 ## Writing or fixing a plan yourself
 
@@ -305,7 +328,12 @@ A small example:
     {"at": 18, "layout": "split", "focus": "T12", "zoom": "tight"},
     {"at": 52, "layout": "splitgraphic", "graphic": "site"}
   ],
-  "graphics": [{"id": "site", "kind": "browser", "url": "example.com", "at": 52}],
+  "graphics": [
+    {"id": "site", "kind": "browser", "url": "example.com", "at": 52,
+     "steps": [{"at": 60, "find": "Pricing", "do": "highlight"}]},
+    {"id": "n", "kind": "stat", "value": "1,000", "label": "calls before Python gives up", "at": 75}
+  ],
+  "lower_thirds": [{"at": 6, "to": 14, "title": "Your Name", "sub": "what you do"}],
   "emphasis": [21],
   "caption_beats": [{"from": 90, "to": 118, "mode": "stack"}]
 }
@@ -349,8 +377,8 @@ Issues and pull requests are welcome.
 
 ## Roadmap
 
-- Background blur behind the speaker (person segmentation on the facecam).
-- Landscape (16:9) output with short-form pacing, alongside 9:16.
+- True person segmentation for the background blur (hands and raised arms are not in the sharp area yet).
+- Chapters and pacing tuned for 10-minute YouTube videos (the landscape format is there; long-form structure is not).
 - Export as an editable CapCut project instead of an MP4 ([docs/capcut-plan.md](docs/capcut-plan.md)).
 - Cursor and click logging while recording, which is sharper than detecting the pointer from pixels.
 

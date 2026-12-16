@@ -10,14 +10,17 @@ const [propsFile, publicDir, out, ...rest] = process.argv.slice(2);
 const opt = Object.fromEntries(rest.map((a) => a.replace(/^--/, '').split('=')));
 const inputProps = JSON.parse(fs.readFileSync(propsFile, 'utf8'));
 
-// one bundle per media folder: every job names its sources c0.mp4, c1.mp4..., and a shared bundle can serve the
-// previous job's file under the same name
+// a fresh bundle per render, deleted afterwards: the bundle holds a copy of the job's media folder (every job names its
+// sources c0.mp4, c1.mp4..., so bundles cannot be shared, and keeping them piled up hundreds of MB)
 import crypto from 'node:crypto';
-const cacheDir = path.join(here, '.bundle', crypto.createHash('sha1').update(path.resolve(publicDir)).digest('hex').slice(0, 12));
+const cacheDir = path.join(here, '.bundle', crypto.randomBytes(6).toString('hex'));
+const cleanup = () => fs.rmSync(cacheDir, {recursive: true, force: true});
+process.on('exit', cleanup);
 const serveUrl = await bundle({
 	entryPoint: path.join(here, 'src', 'index.ts'),
 	publicDir: path.resolve(publicDir),
 	outDir: cacheDir,
+	enableCaching: false, // webpack's persistent cache grows to hundreds of MB in node_modules/.cache
 	onProgress: () => {},
 });
 const composition = await selectComposition({serveUrl, id: 'Reel', inputProps});

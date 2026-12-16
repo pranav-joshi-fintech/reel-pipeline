@@ -54,6 +54,16 @@ const box = (theme: Theme, size: number, align: 'center' | 'left' = 'center'): R
 	textTransform: theme.captionUpper ? 'uppercase' : 'none',
 });
 
+/** Captions over a light or busy screen (landscape) sit on a soft dark plate that hugs the line. */
+const Plated: React.FC<{on?: boolean; theme: Theme; size: number; align?: 'center' | 'left'; children: React.ReactNode}> = ({on, theme, size, align, children}) =>
+	on ? (
+		<div style={{display: 'flex', justifyContent: 'center'}}>
+			<div style={{...box(theme, size, align), background: 'rgba(10,12,16,0.68)', borderRadius: size * 0.28, padding: `${size * 0.12}px ${size * 0.38}px ${size * 0.2}px`, maxWidth: '100%'}}>{children}</div>
+		</div>
+	) : (
+		<>{children}</>
+	);
+
 const PhrasePage: React.FC<P & {big: boolean}> = ({page, theme, frame, big}) => {
 	const local = frame - page.from;
 	const enter = easeOut(Math.min(1, local / (big ? 4 : 5)));
@@ -62,20 +72,22 @@ const PhrasePage: React.FC<P & {big: boolean}> = ({page, theme, frame, big}) => 
 		<div
 			style={{
 				position: 'absolute',
-				left: 70,
-				width: 940,
+				left: (page.x ?? 60) + 10,
+				width: (page.w ?? 960) - 20,
 				top: page.y,
 				// a lone word snaps in from slightly large (a beat); phrases rise softly
 				transform: big ? `translateY(-50%) scale(${1.14 - 0.14 * enter})` : `translateY(calc(-50% + ${(1 - enter) * 14}px))`,
 				opacity: enter,
-				...box(theme, size),
+				...(page.plate ? {} : box(theme, size)),
 			}}
 		>
-			{page.words.map((w, i) => (
-				<span key={i} style={{...wordStyle(w, theme, size), opacity: frame >= w.from || i === 0 ? (w.tone === 'aside' ? 0.72 : 1) : 0.5}}>
-					{w.text}
-				</span>
-			))}
+			<Plated on={page.plate} theme={theme} size={size}>
+				{page.words.map((w, i) => (
+					<span key={i} style={{...wordStyle(w, theme, size), opacity: frame >= w.from || i === 0 ? (w.tone === 'aside' ? 0.72 : 1) : 0.5}}>
+						{w.text}
+					</span>
+				))}
+			</Plated>
 		</div>
 	);
 };
@@ -85,7 +97,8 @@ const HoldPage: React.FC<P> = ({page, theme, frame}) => {
 	const size = page.size ?? theme.captionSize * 1.12;
 	const exit = interpolate(frame, [page.to - 4, page.to], [1, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
 	return (
-		<div style={{position: 'absolute', left: 60, width: 960, top: page.y, transform: 'translateY(-50%)', opacity: exit, ...box(theme, size, page.align)}}>
+		<div style={{position: 'absolute', left: page.x ?? 60, width: page.w ?? 960, top: page.y, transform: 'translateY(-50%)', opacity: exit, ...(page.plate ? {} : box(theme, size, page.align))}}>
+			<Plated on={page.plate} theme={theme} size={size} align={page.align}>
 			{page.words.map((w, i) => {
 				const p = easeOut(Math.min(1, Math.max(0, (frame - w.from + 1) / 5)));
 				return (
@@ -94,6 +107,7 @@ const HoldPage: React.FC<P> = ({page, theme, frame}) => {
 					</span>
 				);
 			})}
+			</Plated>
 		</div>
 	);
 };
@@ -133,8 +147,8 @@ const BoldPage: React.FC<P> = ({page, theme, frame}) => {
 		<div
 			style={{
 				position: 'absolute',
-				left: 70,
-				width: 940,
+				left: (page.x ?? 60) + 10,
+				width: (page.w ?? 960) - 20,
 				top: page.y,
 				transform: `translateY(-50%) scale(${interpolate(enter, [0, 1], [0.86, 1])})`,
 				opacity: Math.min(1, local / 2 + 0.25),

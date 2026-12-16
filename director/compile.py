@@ -28,16 +28,70 @@ def fr(t: float) -> int:
 
 # --------------------------------------------------------------------------- panels (must match renderer/src/layout.ts)
 
+# Output formats. Portrait: a Reel / Short (face under the screen). Landscape: a YouTube video (face in a column beside
+# the screen). SPLIT_TOP is where the screen panel ends: its height in portrait, its width in landscape.
+FORMATS = {
+    "portrait": {"W": 1080, "H": 1920, "split": 1056, "glyph": 38, "caption": 76},
+    "landscape": {"W": 1920, "H": 1080, "split": 1344, "glyph": 30, "caption": 66},
+}
+FORMAT = "portrait"
+
+
+def set_format(name: str) -> None:
+    global W, H, SPLIT_TOP, GLYPH, FORMAT
+    f = FORMATS[name]
+    W, H, SPLIT_TOP, GLYPH, FORMAT = f["W"], f["H"], f["split"], f["glyph"], name
+
+
+def landscape() -> bool:
+    return FORMAT == "landscape"
+
+
 def panel(layout: str, face_on: str = "bottom") -> dict:
     if layout in ("screen", "graphic"):
         return {"content": (0, 0, W, H), "face": None}
     if layout == "face":
         return {"content": None, "face": (0, 0, W, H)}
+    if landscape():
+        if layout == "pip":
+            d = 300
+            return {"content": (0, 0, W, H), "face": (W - 56 - d, H - 56 - d, d, d)}
+        # face_on "bottom" means the face takes the trailing side: right in landscape
+        if face_on == "top":
+            return {"content": (W - SPLIT_TOP, 0, SPLIT_TOP, H), "face": (0, 0, W - SPLIT_TOP, H)}
+        return {"content": (0, 0, SPLIT_TOP, H), "face": (SPLIT_TOP, 0, W - SPLIT_TOP, H)}
     if layout == "pip":
         return {"content": (0, 0, W, H), "face": (W - 120 - 330, 230, 330, 330)}
     if face_on == "top":
         return {"content": (0, H - SPLIT_TOP, W, SPLIT_TOP), "face": (0, 0, W, H - SPLIT_TOP)}
     return {"content": (0, 0, W, SPLIT_TOP), "face": (0, SPLIT_TOP, W, H - SPLIT_TOP)}
+
+
+def render_panels(face_on: str) -> dict:
+    """The panel table the renderer animates between (renderer/src/layout.ts): rects as {x,y,w,h}; a panel that is
+    off collapses into the edge it leaves through, so morphs read as sliding in and out."""
+    r = lambda t: dict(zip("xywh", t))
+    out = {}
+    for lay in ("face", "screen", "graphic", "pip", "split", "splitgraphic"):
+        p = panel(lay, face_on)
+        c, f = p["content"], p["face"]
+        if c is None:  # the content leaves through the top (portrait) / the leading side (landscape)
+            c = (0, 0, 0, H) if landscape() else (0, 0, W, 0)
+        if f is None:  # the face leaves through the bottom / the trailing side
+            f = (W, 0, 0, H) if landscape() else (0, H, W, 0)
+        out[lay] = {"content": r(c), "face": r(f), "faceRadius": (f[2] / 2 if lay == "pip" else 0),
+                    "contentOpacity": 0 if lay == "face" else 1, "faceOpacity": 0 if lay in ("screen", "graphic") else 1}
+    return out
+
+
+def text_box(layout: str, face_on: str) -> tuple[int, int]:
+    """(x, width) of the band captions and keyword pops are centred in: over the screen side in a landscape split."""
+    if landscape():
+        if layout in ("split", "splitgraphic"):
+            c = panel(layout, face_on)["content"]
+            return c[0] + 60, c[2] - 120
+        return 260, W - 520
+    return 60, W - 120
 
 
 def shows_screen(layout: str) -> bool:
@@ -340,6 +394,7 @@ def face_cam(track: list, t_master: float, pnl: tuple, default_box) -> tuple[flo
 def compile_plan(plan: dict, words: list[dict], ctx: dict) -> dict:
     """ctx: duration, sources {id: {...}}, screen_id, face_id, screen_bounds, face_bounds, cam_mask,
     face_track, face_box, ocr, screen (analysis)."""
+    set_format(ctx.get("format") or "portrait")
     segs, wmap = build_segments(plan, words, ctx["duration"])
     if not segs:
         raise RuntimeError("nothing to keep: the plan's keep ranges contain no speech")
@@ -543,6 +598,18 @@ def compile_plan(plan: dict, words: list[dict], ctx: dict) -> dict:
         if keys[0]["f"] > 0:
             keys.insert(0, {**keys[0], "f": 0, "dur": 0})
         face_cam_d = {"source": ctx["face_id"], "bounds": dict(zip("xywh", ctx["face_bounds"])), "keys": keys}
+        blur = next((v for v in (ctx.get("blur_cli"), plan.get("background_blur"), ctx.get("blur")) if v is not None), False)
+        if blur and (ctx.get("face_track") or ctx.get("face_box")):
+            # the subject follows the face track (sampled every 6 output frames; the renderer interpolates)
+            trk, sizes = [], []
+            for f in range(0, nfr + 6, 6):
+                fa = face_at(ctx.get("face_track") or [], out_to_master(min(f, nfr - 1) / FPS, segs))
+                if fa is None:
+                    x, y, w_, h_ = ctx["face_box"]
+                    fa = [0, x + w_ / 2, y + h_ / 2, w_, h_, 0]
+                trk.append({"f": f, "x": round(fa[1], 1), "y": round(fa[2], 1), "w": round(fa[3], 1), "h": round(fa[4], 1)})
+                sizes.append(fa[4])
+            face_cam_d["blur"] = {"px": round(max(6.0, float(np.median(sizes)) * 0.055), 1), "track": trk}
 
     # ---- segments (+ punch-ins on facecam jump cuts)
     layout_at = lambda f: next((l["layout"] for l in reversed(layouts) if l["f"] <= f), layouts[0]["layout"])
@@ -588,7 +655,13 @@ def compile_plan(plan: dict, words: list[dict], ctx: dict) -> dict:
             toks.append({"i": i, "text": txt, "a": a, "b": b, "end_punct": bool(re.search(r"[.?!,;:]$", raw)),
                          "stop": bool(re.search(r"[.?!]$", raw)), "comma": bool(re.search(r"[,;:]$", raw))})
     cap_pages = build_caption_pages(toks, plan, emph, layout_at, sorted(l["f"] for l in layouts), nfr, face_on, style,
-                                    cap, caption_y, W, H, SPLIT_TOP, 76 if style == "clean" else 72)
+                                    cap, caption_y, W, H, SPLIT_TOP,
+                                    FORMATS[FORMAT]["caption"] if style == "clean" else round(FORMATS[FORMAT]["caption"] * 0.95),
+                                    landscape())
+    for pg in cap_pages:  # the band each page is centred in (stack pages carry their own region)
+        pg["x"], pg["w"] = text_box(layout_at(pg["from"]), face_on)
+        if landscape() and shows_screen(layout_at(pg["from"])) and pg.get("mode") != "stack":
+            pg["plate"] = True  # over a light / busy screen a caption needs a backing, like YouTube subtitles
 
     # ---- overlays
     overlays = []
@@ -596,7 +669,7 @@ def compile_plan(plan: dict, words: list[dict], ctx: dict) -> dict:
         # the hook belongs to the opening shot: it must not spill over the first screen cut (it would cover the code)
         first_cut = next((l["f"] for l in layouts if l["f"] > 0), nfr)
         overlays.append({"kind": "title", "from": 0, "to": min(nfr, fr(2.6), max(first_cut - 2, fr(1.2))),
-                         "text": plan["hook"], "y": 250})
+                         "text": plan["hook"], "y": 150 if landscape() else 250, "x": 70 if not landscape() else 360, "w": 940 if not landscape() else W - 720})
     for sp in plan.get("spotlights") or []:
         a, b = out_time(sp["at"], wmap, words), out_time(sp["to"], wmap, words, start=False)
         if a is None or b is None:
@@ -634,8 +707,19 @@ def compile_plan(plan: dict, words: list[dict], ctx: dict) -> dict:
         if len(kw["text"].split()) <= 2 and norm(kw["text"]) and all(norm(t) in shown.split() for t in kw["text"].split()):
             issues.append(f"keyword '{kw['text']}' at word {kw['at']} only repeats the caption on screen; dropped")
             continue
+        kx, kw_ = text_box(layout_at(f0), face_on)
         overlays.append({"kind": "keyword", "from": max(0, f0), "to": min(nfr, f1), "text": kw["text"],
-                         "y": keyword_y(layout_at(f0), face_on), "accent": True})
+                         "y": keyword_y(layout_at(f0), face_on), "accent": True, "x": kx, "w": kw_})
+
+    for lt in plan.get("lower_thirds") or []:  # name / role tags, bottom-left, clear of the captions
+        a = out_time(lt["at"], wmap, words)
+        if a is None:
+            continue
+        b = out_time(lt.get("to", lt["at"]), wmap, words, start=False) or a
+        f0 = fr(a)
+        overlays.append({"kind": "lowerthird", "from": f0, "to": min(nfr, max(fr(b), f0 + fr(3.2))), "text": lt["title"],
+                         "sub": lt.get("sub") or "", "x": 80 if landscape() else 60,
+                         "y": H - 400 if landscape() else 1130, "scale": 1.35 if landscape() else 1.15})
 
     # one spotlight at a time: an earlier one ends (fades) before the next begins
     spots = sorted((o for o in overlays if o["kind"] == "spotlight"), key=lambda o: o["from"])
@@ -659,7 +743,9 @@ def compile_plan(plan: dict, words: list[dict], ctx: dict) -> dict:
             for pg in cap_pages:
                 # a caption near the pointed-at text (or the lines around it) moves well away from it
                 if pg["to"] > o["from"] and pg["from"] < o["to"] and y0 - 170 < pg["y"] < y1 + 170:
-                    if lay in ("split", "splitgraphic"):
+                    if landscape():
+                        cands = [H - 170, 140]
+                    elif lay in ("split", "splitgraphic"):
                         cands = [SPLIT_TOP + 190, H - 420] if face_on == "bottom" else [H - SPLIT_TOP - 190, 420]
                     else:
                         cands = [330, 1440, 960]
@@ -721,21 +807,39 @@ def compile_plan(plan: dict, words: list[dict], ctx: dict) -> dict:
             g["at"] = wf(g.get("at", 0))
             g["highlight"] = [{**h, "at": wf(h["at"])} for h in g.get("highlight", [])]
             g["lines"] = g.get("lines", [])
-        elif g["kind"] in ("browser", "media"):
+        elif g["kind"] in ("browser", "media", "stat", "chapter"):
             g["at"] = wf(g.get("at", 0))
+            if g["kind"] == "stat":
+                g["value"] = str(g.get("value", ""))
+            if g["kind"] == "chapter":
+                g["title"] = g.get("title", "")
+            if g["kind"] == "browser" and g.get("steps"):
+                g["steps"] = [{**st, "at": wf(st["at"])} for st in g["steps"] if st.get("find")]
+        elif g["kind"] == "chart":
+            g["bars"] = [{**b, "at": wf(b["at"]), "value": float(b.get("value", 0))} for b in g.get("bars", [])]
         shown = [l["f"] for l in layouts if l.get("graphic") == g["id"]]
         if g["kind"] in ("browser", "media"):
             # how long it is on screen (reel.py records the site / trims the clip to this)
             ends = [next((m["f"] for m in layouts if m["f"] > l["f"] and m.get("graphic") != g["id"]), nfr)
                     for l in layouts if l.get("graphic") == g["id"]]
             g["frames"] = max([e - f for e, f in zip(ends, shown)], default=fr(4.0))
+            if g["kind"] == "browser":  # record the page at the shape of the window it is shown in, so it fills it
+                l0 = next(l for l in layouts if l.get("graphic") == g["id"]) if shown else {"layout": "graphic", "faceOn": "bottom"}
+                c = panel(l0["layout"], l0.get("faceOn", "bottom"))["content"] or (0, 0, W, H)
+                pw, ph = c[2], c[3]
+                tb = (210 + 560) if ph > 1500 else 230 if pw > 1600 else 0
+                m, bar = (120, 64) if pw > 1400 else (34, 58)
+                g["aspect"] = round(min(1.9, max(0.6, (pw - 2 * m) / max(1, ph - tb - 2 * m - bar))), 2)
         if shown:  # the graphic must never open empty: its first element is there when its shot starts
             f0 = min(shown) + 4
-            if g["kind"] in ("statement", "code", "browser", "media"):
+            if g["kind"] == "stat":  # the label is up from the start; the number counts up on its word
+                g["show"] = f0
+                g["at"] = max(g["at"], f0)
+            elif g["kind"] in ("statement", "code", "browser", "media", "chapter"):
                 g["at"] = min(g["at"], f0)
             else:
                 groups = [g.get("nodes")] if g["kind"] == "flow" else [g.get("items")] if g["kind"] == "list" \
-                    else [g["left"]["items"], g["right"]["items"]]
+                    else [g.get("bars")] if g["kind"] == "chart" else [g["left"]["items"], g["right"]["items"]]
                 ats = [x["at"] for grp in groups for x in (grp or [])]
                 if ats and min(ats) > f0:
                     first = min(ats)
@@ -743,6 +847,11 @@ def compile_plan(plan: dict, words: list[dict], ctx: dict) -> dict:
                         for x in grp or []:
                             if x["at"] == first:
                                 x["at"] = f0
+        if g["kind"] == "browser" and g.get("steps"):
+            # the recording starts playing once the URL is typed (Media.tsx): steps become seconds into the clip
+            clip0 = round(g["at"] + 5 + len(re.sub(r"^https?://", "", g.get("url", "")).rstrip("/")) * 1.1)
+            g["script"] = [{"t": round(max(0.4, (st["at"] - clip0) / FPS), 2), "find": st["find"],
+                            "do": st.get("do", "highlight")} for st in g.pop("steps")]
         graphics.append(g)
 
     # ---- sound effects
@@ -767,9 +876,10 @@ def compile_plan(plan: dict, words: list[dict], ctx: dict) -> dict:
         "fps": FPS, "width": W, "height": H, "durationInFrames": nfr,
         "sources": ctx["sources"], "screen": screen_cam, "face": face_cam_d, "layouts": layouts, "segments": out_segs,
         "captions": cap_pages, "overlays": overlays, "graphics": graphics, "splitTop": SPLIT_TOP,
+        "format": FORMAT, "panels": render_panels(face_on),
         "theme": {"accent": plan.get("accent", "#FFD400"), "accent2": "#5CE1E6", "bg": "#0D1016", "text": "#fff",
                   "font": "Inter" if style == "clean" else "Poppins ExtraBold", "fontSerif": "Instrument Serif",
-                  "captionStyle": style, "captionSize": 76 if style == "clean" else 72,
+                  "captionStyle": style, "captionSize": FORMATS[FORMAT]["caption"] if style == "clean" else round(FORMATS[FORMAT]["caption"] * 0.95),
                   "captionUpper": bool(cap.get("upper", False))},
     }
     if props["screen"] is None:
@@ -812,6 +922,8 @@ def icon_glyph(icon):
 
 
 def caption_y(layout: str, face_on: str) -> int:
+    if landscape():  # YouTube: the lower third, clear of the player's controls
+        return H - 170 if layout != "face" else H - 190
     if layout in ("split", "splitgraphic"):
         return SPLIT_TOP if face_on == "bottom" else H - SPLIT_TOP
     if layout == "face":
@@ -822,6 +934,8 @@ def caption_y(layout: str, face_on: str) -> int:
 
 
 def keyword_y(layout: str, face_on: str) -> int:
+    if landscape():
+        return 150
     if layout in ("split", "splitgraphic"):
         # the face half is the speaker's mouth; over the screen, near the top; over a diagram, under it
         if layout == "splitgraphic":

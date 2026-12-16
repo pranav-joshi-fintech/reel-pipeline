@@ -82,7 +82,12 @@ def fit_size(chars: int, w: float, h: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, math.sqrt(w * h / (LINE_H * CHAR_W * max(chars, 1)))))
 
 
-def stack_region(layout: str, face_on: str, W: int, H: int, split_top: int) -> dict:
+def stack_region(layout: str, face_on: str, W: int, H: int, split_top: int, wide: bool = False) -> dict:
+    if wide:  # landscape: over the screen side of a split, else a centred block
+        if layout in ("split", "splitgraphic"):
+            x0 = 0 if face_on == "bottom" else W - split_top
+            return {"x": x0 + 70, "y": 90, "w": split_top - 140, "h": H - 300}
+        return {"x": 240, "y": 90, "w": W - 480, "h": H - 300}
     if layout in ("split", "splitgraphic"):
         if face_on == "bottom":
             return {"x": 80, "y": split_top + 70, "w": W - 160, "h": H - split_top - 330}
@@ -91,7 +96,8 @@ def stack_region(layout: str, face_on: str, W: int, H: int, split_top: int) -> d
 
 
 def build_pages(toks: list[dict], plan: dict, emph: set, layout_at, lay_frames: list[int], nfr: int, face_on: str,
-                style: str, cap: dict, caption_y, W: int, H: int, split_top: int, base_size: int) -> list[dict]:
+                style: str, cap: dict, caption_y, W: int, H: int, split_top: int, base_size: int,
+                land: bool = False) -> list[dict]:
     if not toks or not cap.get("enabled", True):
         return []
     max_words = max(1, min(4, int(cap.get("words", 3))))
@@ -169,8 +175,8 @@ def build_pages(toks: list[dict], plan: dict, emph: set, layout_at, lay_frames: 
         elif mode == "stack":
             # fill the region, then start a fresh screen; never shrink below a readable size
             lay = layout_at(fr(run[0]["a"]) + 2)
-            reg = stack_region(lay, face_on, W, H, split_top)
-            budget = int(reg["w"] * reg["h"] / (LINE_H * CHAR_W * 62 ** 2))
+            reg = stack_region(lay, face_on, W, H, split_top, land)
+            budget = int(reg["w"] * reg["h"] / (LINE_H * CHAR_W * (48 if land else 62) ** 2))
             cur, chars = [], 0
             for t in run:
                 if cur and chars + len(t["text"]) + 1 > budget:
@@ -218,16 +224,17 @@ def build_pages(toks: list[dict], plan: dict, emph: set, layout_at, lay_frames: 
         major = max(set(lays), key=lays.count)
         page = {"from": a, "to": max(a + 1, b), "y": caption_y(major, face_on), "words": ws, "mode": mode}
         chars = sum(len(w["text"]) + 1 for w in ws)
+        band = (split_top - 120 if major in ("split", "splitgraphic") else W - 520) if land else W - 120
         if mode == "word":  # big, but a long word (a URL) must still fit the width
             wide = 1.18 * 0.48 if ws[0]["key"] else CHAR_W
-            page["size"] = round(min(base_size * 1.55, 900 / (wide * max(chars, 1))))
+            page["size"] = round(min(base_size * 1.55, (band - 60) / (wide * max(chars, 1))))
         elif mode == "hold":
             # as big as the line allows on at most three lines: a short line lands big
-            page["size"] = round(max(base_size * 0.85, min(base_size * 1.3, 3 * 940 / (CHAR_W * max(chars, 1)))))
+            page["size"] = round(max(base_size * 0.85, min(base_size * 1.3, (2 if land else 3) * (band - 20) / (CHAR_W * max(chars, 1)))))
         elif mode == "stack":
-            reg = stack_region(major, face_on, W, H, split_top)
+            reg = stack_region(major, face_on, W, H, split_top, land)
             page["region"] = reg
-            page["size"] = round(fit_size(chars, reg["w"], reg["h"] * 0.92, 62, 132))
+            page["size"] = round(fit_size(chars, reg["w"], reg["h"] * 0.92, 48 if land else 62, 104 if land else 132))
             page["align"] = "left"
         pages.append(page)
     return pages

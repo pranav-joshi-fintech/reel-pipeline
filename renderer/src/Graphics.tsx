@@ -4,6 +4,7 @@ import {evolvePath} from '@remotion/paths';
 import {easeOut} from './anim';
 import type {Graphic, Theme} from './types';
 import {BrowserWindow, MediaCard} from './Media';
+import {BarChart, ChapterCard, StatCard} from './Motion';
 
 const reveal = (frame: number, at: number, dur = 9) => easeOut(Math.min(1, Math.max(0, (frame - at) / dur)));
 
@@ -44,7 +45,8 @@ export const GraphicView: React.FC<{g: Graphic; theme: Theme; w: number; h: numb
 	const frame = useCurrentFrame();
 	// full-height graphics keep clear of the hook/top UI and of the caption + platform UI band at the bottom
 	const T = h > 1500 ? 210 : 0;
-	const B = h > 1500 ? 560 : 0;
+	// portrait full height: hook band + caption/platform band; landscape full frame: the caption band at the bottom
+	const B = h > 1500 ? 560 : h > 1000 && w > 1300 ? 230 : 0; // landscape (full or split column): clear the captions
 	const area: React.CSSProperties = {position: 'absolute', left: 0, right: 0, top: T, bottom: B};
 	const body = {fontFamily: theme.captionStyle !== 'bold' ? 'Inter, "Segoe UI", sans-serif' : '"Segoe UI", system-ui, sans-serif', fontWeight: 600 as const};
 	if (g.kind === 'browser' || g.kind === 'media') {
@@ -55,6 +57,16 @@ export const GraphicView: React.FC<{g: Graphic; theme: Theme; w: number; h: numb
 				) : (
 					<MediaCard g={g} theme={theme} w={w} h={h} top={T} bottom={B} />
 				)}
+			</Backdrop>
+		);
+	}
+	if (g.kind === 'stat' || g.kind === 'chapter' || g.kind === 'chart') {
+		const inner = h - T - B;
+		return (
+			<Backdrop theme={theme} opacity={opacity}>
+				<div style={{position: 'absolute', left: 0, right: 0, top: T, height: inner}}>
+					{g.kind === 'stat' ? <StatCard g={g} theme={theme} w={w} h={inner} /> : g.kind === 'chapter' ? <ChapterCard g={g} theme={theme} w={w} h={inner} /> : <BarChart g={g} theme={theme} w={w} h={inner} />}
+				</div>
 			</Backdrop>
 		);
 	}

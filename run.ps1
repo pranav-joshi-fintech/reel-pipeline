@@ -12,6 +12,8 @@
   ./run.ps1 jobs\my-video -NoLLM                 # perception + brief only: writes out\director\brief.md, then stops
   ./run.ps1 jobs\my-video -Auto                  # the built-in automatic director (no Claude needed)
   ./run.ps1 jobs\my-video -Preview               # half-resolution render, for quick looks
+  ./run.ps1 jobs\my-video -Format landscape      # 16:9 for YouTube (default: from the instructions, else 9:16)
+  ./run.ps1 jobs\my-video -Blur                  # soften the room behind the speaker
   ./run.ps1 -Sample react-usestate               # generate a synthetic test job (see testgen\scenarios.py; "all" for every one)
 #>
 [CmdletBinding()]
@@ -23,6 +25,8 @@ param(
     [int]$Passes = -1,
     [string]$Model,
     [switch]$Preview,
+    [ValidateSet('portrait', 'landscape')][string]$Format,
+    [switch]$Blur,
     [string]$Sample
 )
 $ErrorActionPreference = 'Stop'
@@ -48,6 +52,12 @@ if (-not (Test-Path $stamp)) {
     & $Py -m pip install --quiet --upgrade pip
     & $Py -m pip install --quiet -r $req
     if ($LASTEXITCODE) { throw 'pip install failed' }
+    # GPU transcription: cuBLAS only, and only if no CUDA 12 toolkit already has it (saves ~740 MB when one does)
+    $hasGpu = [bool](Get-Command nvidia-smi -ErrorAction SilentlyContinue)
+    $hasCublas = [bool]($env:PATH -split ';' | Where-Object { $_ -and (Test-Path (Join-Path $_ 'cublas64_12.dll')) })
+    if ($hasGpu -and -not $hasCublas) {
+        & $Py -m pip install --quiet -r (Join-Path $Root 'requirements-gpu.txt')
+    }
     New-Item -ItemType File -Force $stamp | Out-Null
 }
 
@@ -82,5 +92,7 @@ if ($Auto) { $cmd += '--auto' }
 if ($Passes -ge 0) { $cmd += @('--passes', $Passes) }
 if ($Model) { $cmd += @('--model', $Model) }
 if ($Preview) { $cmd += '--preview' }
+if ($Format) { $cmd += @('--format', $Format) }
+if ($Blur) { $cmd += '--blur' }
 & $Py @cmd
 exit $LASTEXITCODE

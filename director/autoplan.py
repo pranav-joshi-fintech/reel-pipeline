@@ -146,6 +146,54 @@ def _counted_items(words, ids, sents):
     return found if len(found) >= 2 else []
 
 
+SMALL = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+         "ten": 10, "eleven": 11, "twelve": 12, "fifteen": 15, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+         "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90, "hundred": 100, "a": 1, "an": 1}
+SCALE = {"hundred": 100, "thousand": 1000, "million": 1_000_000, "billion": 1_000_000_000}
+APPROX = {"about", "around", "roughly", "nearly", "almost", "over", "like", "maybe", "approximately"}
+
+
+def _numbers(words, ids, sents):
+    """Numbers that carry a point: >= 10, a percentage or a multiplier ("3x"), said as digits or words.
+    Returns [{at, value, prefix, suffix, label, sent}] (one per sentence at most)."""
+    idset, out = set(ids), []
+    for s in sents:
+        sids = [i for i in range(s["from"], s["to"] + 1) if i in idset]
+        k = 0
+        while k < len(sids):
+            n0 = norm(words[sids[k]]["w"])
+            val, j = None, k
+            m = re.fullmatch(r"(\d[\d,]*\.?\d*)(x|%)?", words[sids[k]]["w"].strip(".,!?").lower())
+            if m:
+                val, j = float(m.group(1).replace(",", "")), k + 1
+                suffix = m.group(2) or ""
+            elif n0 in SMALL and k + 1 < len(sids) and norm(words[sids[k + 1]]["w"]) in SCALE:
+                val, j, suffix = SMALL[n0] * SCALE[norm(words[sids[k + 1]]["w"])], k + 2, ""
+            elif n0 in SMALL and SMALL[n0] >= 10:
+                val, j, suffix = SMALL[n0], k + 1, ""
+            if val is None:
+                k += 1
+                continue
+            while j < len(sids) and norm(words[sids[j]]["w"]) in SCALE:  # "two thousand", "3 million"
+                val *= SCALE[norm(words[sids[j]]["w"])]
+                j += 1
+            if j < len(sids) and norm(words[sids[j]]["w"]) in ("percent", "times"):
+                suffix = "%" if norm(words[sids[j]]["w"]) == "percent" else "x"
+                j += 1
+            if val >= 10 or suffix:
+                before = [words[i]["w"].strip(".,!?") for i in sids[:k]]
+                approx = bool(before) and norm(before[-1]) in APPROX
+                while before and norm(before[-1]) in APPROX | {"a", "an", "the"}:
+                    before.pop()
+                after = [words[i]["w"].strip(".,!?") for i in sids[j:j + 4] if not is_filler(words[i]["w"])]
+                label = " ".join(before[-5:] + (["…"] if before and after else []) + after).strip()
+                out.append({"at": sids[k], "value": f"{val:,.0f}" if val == int(val) else f"{val:g}",
+                            "prefix": "~" if approx else "", "suffix": suffix, "label": label[:1].upper() + label[1:], "sent": s})
+                break
+            k = j
+    return out
+
+
 def _sites(words, ids, instructions):
     from .brief import websites
     sites = websites(instructions)
@@ -160,6 +208,40 @@ def _sites(words, ids, instructions):
         if at is not None:
             out.append((site, at))
     return out
+
+
+def _site_steps(site, words, ids, at, end, instructions):
+    """While a site is on screen, steer the recording to what is being said: a spoken phrase that matches a heading or
+    button on the page (or one quoted in the instructions) gets the cursor and a highlight ring."""
+    from .assets import scan_site
+    try:
+        outline = scan_site(site)
+    except Exception:
+        return []
+    legal = re.compile(r"cookie|privacy|terms|skip to|sign in|log in|download", re.I)
+    items = [it for it in outline.get("items", []) if it["y"] >= 0 and len(it["text"].split()) >= 2 and not legal.search(it["text"])]
+    if not items:
+        return []
+    span = [i for i in ids if at <= i <= end]
+    spoken = [norm(words[i]["w"]) for i in span]
+    steps, last_t = [], -1e9
+    for it in sorted(items, key=lambda it: it["y"]):
+        want = [x for x in (norm(v) for v in it["text"].split()) if x]
+        quoted = it["text"].lower().rstrip(".") in instructions.lower()
+        best, sc = None, 0
+        n = len(want)
+        for k in range(len(span)):
+            for m in (n - 1, n, n + 1):  # a word dropped or added when spoken
+                if m < 2 or k + m > len(span):
+                    continue
+                v = fuzz.ratio(" ".join(want), " ".join(spoken[k:k + m]))
+                if v > sc:
+                    best, sc = span[k], v
+        if best is not None and (sc >= 80 or (quoted and sc >= 70)) and words[best]["s"] - last_t > 1.2:
+            steps.append({"at": best, "find": it["text"].rstrip(".").strip(), "do": "highlight"})
+            last_t = words[best]["s"]
+    steps.sort(key=lambda s: s["at"])
+    return steps[:4]
 
 
 def cold_open(plan: dict, words: list[dict], sents: list[dict], instructions: str) -> str | None:
@@ -238,6 +320,17 @@ def autoplan(words: list[dict], an: dict, per: dict, has_face: bool, has_screen:
         end = next((s["to"] for s in sents if s["from"] <= items[-1]["at"] <= s["to"]), items[-1]["at"])
         nxt = next((s for s in sents if s["from"] > end), None)
         gshots.append((items[0]["at"], nxt["to"] if nxt and nxt is not sents[-1] else end, "list", [it["at"] for it in items]))
+    taken = {g[0] for g in gshots}
+    for k, num in enumerate(_numbers(words, ids, sents)[:3]):  # a few numbers that carry the point, not every one
+        s_ = num["sent"]
+        if any(g[0] <= s_["to"] and g[1] >= s_["from"] for g in gshots):
+            continue
+        gid = f"stat{k}"
+        graphics.append({"id": gid, "kind": "stat", "value": num["value"], "prefix": num["prefix"], "suffix": num["suffix"],
+                         "label": num["label"], "at": num["at"]})
+        start = next(i for i in range(s_["from"], s_["to"] + 1) if i in idset)
+        end = s_["to"]  # the whole sentence: the count-up still lands on the number
+        gshots.append((start, end, gid, [num["at"]]))
     for k, (site, at) in enumerate(_sites(words, ids, instructions)):
         gid = f"site{k}"
         graphics.append({"id": gid, "kind": "browser", "url": site, "at": at})
@@ -251,6 +344,10 @@ def autoplan(words: list[dict], an: dict, per: dict, has_face: bool, has_screen:
                     break
                 end = s["to"]
         gshots.append((at, end, gid, [at]))
+        steps = _site_steps(site, words, ids, at, end, instructions)
+        if steps:
+            graphics[-1]["steps"] = steps
+            notes.append(f"{site}: the recording follows the narration to " + ", ".join(f'"{s["find"]}"' for s in steps))
 
     # shots ----------------------------------------------------------------------------------------------------
     def t(i):

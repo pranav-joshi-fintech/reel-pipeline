@@ -1,7 +1,7 @@
 # perception
 faster-whisper>=1.1
-nvidia-cublas-cu12; sys_platform == "win32"
-nvidia-cudnn-cu12>=9,<10; sys_platform == "win32"
+# GPU transcription needs cuBLAS 12: run.ps1 installs requirements-gpu.txt only when an NVIDIA GPU is present and no
+# CUDA toolkit already provides it (cuDNN is not needed by CTranslate2 4.9 for Whisper: ~1.2 GB saved)
 opencv-python-headless>=4.10,<5
 rapidocr>=3.4
 onnxruntime>=1.20

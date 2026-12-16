@@ -51,6 +51,10 @@ Visual rhythm (the thing that separates edited from raw)
   (at most one per ~15 s), for 1-2.5 s.
 - The first cut away from the full-frame face is done for you as a transition (the face shrinks into a bubble / its
   half while the content grows in). Plan the shot as usual.
+- Numbers: when a number carries the point ("a thousand calls", "3x faster", "90% of people"), show it as a stat
+  graphic that counts up as it is said; a set of numbers being compared is a chart.
+- Structure: in a longer video (landscape especially), open each new section with a chapter card (1.5-2.5 s, layout
+  graphic) on the sentence that names it. The first time the speaker says who they are, add a lower third.
 - Taste: fewer, better effects. Every overlay must be tied to a spoken word. No gimmicks.
 """
 
@@ -71,8 +75,17 @@ FORMAT = """\
   compare {title, left:{title, items:[{text,at}]}, right:{title, items}}
   statement {text, sub, at}
   code {title, lines:[...], highlight:[{line (1-based), at}], at}
-  browser {url, title?, at}  (a real website, recorded live)
+  browser {url, title?, at, steps?: [{at, find, do}]}  (a real website, recorded live: the URL is typed, it loads, then
+    it scrolls. steps make the recording follow the narration: at a word, scroll to / move the cursor onto the element
+    whose visible text is `find` (copy it from the site outline), do: highlight (ring it) | hover | click | scroll.
+    Use them when the speaker talks about a specific part of the page.)
   media {file: "inserts/<name>", caption?, at}  (a meme / GIF / picture / clip from the inserts folder)
+  stat {value: "1,000", prefix?: "$", suffix?: "x" | "%" | "+", label: "calls before Python gives up", at}  (counts up)
+  chapter {title, number?: "01", sub?, at}  (a section title card)
+  chart {title?, unit?, bars: [{label, value (number), at, highlight?}]}  (bars grow as each is said)
+- background_blur: true to soften the room behind the speaker (a cinematic shallow depth of field; use it when the
+  background is busy or the creator asks; the instructions' wish wins).
+- lower_thirds: [{at, to, title, sub?}] a name / role tag (e.g. title "Alex Chen", sub "CS student") over the face.
   All `at` values are word indices. Labels short (<= 4 words per node, <= 7 per list item).
 - emphasis: [word indices] shown in the accent colour in captions.
 - replacements: {"misheard": "Correct"} for transcription errors of names/terms (single words, as transcribed), applied
@@ -149,7 +162,8 @@ def nearest_texts(ev: dict, ocr: dict, k: int = 3) -> list[str]:
 
 
 def build_brief(job: Path, instructions: str, clips: list[dict], words: list[dict], ocr: dict | None, screen: dict | None,
-                marked: list[str], extras: list[str], face_sheet: str | None, problems: list[str] | None = None) -> str:
+                marked: list[str], extras: list[str], face_sheet: str | None, problems: list[str] | None = None,
+                fmt: str = "portrait") -> str:
     clip_lines = "\n".join(f"- {c['name']}: {c['role']}, {c['width']}x{c['height']}, {c['duration']:.1f}s" + (
         ", webcam overlay inside it" if c["role"] == "combined" else "") for c in clips)
     has_face = any(c["role"] in ("face", "combined") for c in clips)
@@ -157,7 +171,11 @@ def build_brief(job: Path, instructions: str, clips: list[dict], words: list[dic
     avail = "face, split, screen, pip, graphic, splitgraphic" if has_face and has_screen else \
         "face, graphic, splitgraphic" if has_face else "screen, graphic"
     parts = [
-        "# You are the director and editor of a short vertical video (1080x1920, TikTok / Reels / Shorts).",
+        ("# You are the director and editor of a short vertical video (1080x1920, TikTok / Reels / Shorts)." if fmt != "landscape" else
+         "# You are the director and editor of a landscape YouTube video (1920x1080), cut with short-form pace: tight, "
+         "no dead air, something changing every few seconds. In this format 'split' puts the screen on the left and the "
+         "face in a column on the right; 'pip' is a round face bubble bottom-right; text on a full-width screen reads at "
+         "a lower zoom than on a phone, so 'medium' is often enough."),
         "A renderer executes your plan exactly: you decide WHAT to keep, show, zoom into and emphasise; it handles pixels, "
         "timing and easing. Aim for the level of a professional human editor, not a template.",
         "\n## The creator's instructions\n" + (instructions.strip() or "(none given: make a tight, engaging, clear reel)"),
@@ -168,6 +186,13 @@ def build_brief(job: Path, instructions: str, clips: list[dict], words: list[dic
     sites = websites(" ".join(w["w"] for w in words) + " " + instructions)
     if sites:
         parts.append("Websites mentioned (transcription may garble them; trust the instructions' spelling): " + ", ".join(sites))
+        from .assets import scan_site
+        for site in sites[:2]:
+            o = scan_site(site)
+            if o.get("items"):
+                parts.append(f"  {site} as a visitor sees it (\"{o.get('title', '')}\"), top to bottom; usable as browser "
+                             "steps `find` text:\n" + "\n".join(f"    {it['kind']}: {it['text']}" for it in
+                                                              sorted(o["items"], key=lambda it: it["y"]) if it["y"] >= 0)[:2500])
     parts.append("\n## Transcript (index:word; [time] at phrase start; '?' = uncertain transcription)\n" + transcript_lines(words))
     if ocr and screen:
         parts.append("\n## Screen recording timeline (times are on the transcript clock). Look at the keyframe images with the "

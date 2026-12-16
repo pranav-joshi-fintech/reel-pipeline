@@ -24,17 +24,44 @@ def _probe(path: Path) -> tuple[int, int]:
     return int(w), int(h)
 
 
-def record_site(url: str, seconds: float, device: str = "desktop") -> tuple[Path, dict]:
+def scan_site(url: str) -> dict:
+    """The site's outline as a viewer sees it (headings, buttons, links, page height), cached for a day. {} if offline."""
     if not url.startswith("http"):
         url = "https://" + url
-    key = hashlib.sha1(f"{url}|{seconds:.1f}|{device}".encode()).hexdigest()[:12]
+    cache = ROOT / ".cache" / "browser"
+    cache.mkdir(parents=True, exist_ok=True)
+    f = cache / f"{hashlib.sha1(url.encode()).hexdigest()[:12]}.outline.json"
+    import time
+    if f.exists() and time.time() - f.stat().st_mtime < 86400:
+        return json.loads(f.read_text(encoding="utf-8"))
+    p = subprocess.run(["node", str(ROOT / "renderer" / "browser.mjs"), url, "--scan"], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", timeout=90)
+    try:
+        out = json.loads(p.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return {}
+    f.write_text(json.dumps(out), encoding="utf-8")
+    return out
+
+
+def record_site(url: str, seconds: float, device: str = "desktop", script: list | None = None,
+                aspect: float | None = None) -> tuple[Path, dict]:
+    if not url.startswith("http"):
+        url = "https://" + url
+    sj = json.dumps(script or [], sort_keys=True)
+    key = hashlib.sha1(f"{url}|{seconds:.1f}|{device}|{sj if script else ''}|{aspect or ''}".encode()).hexdigest()[:12]
     cache = ROOT / ".cache" / "browser"
     cache.mkdir(parents=True, exist_ok=True)
     mp4, meta = cache / f"{key}.mp4", cache / f"{key}.json"
     if not (mp4.exists() and meta.exists()):
         log(f"browser: recording {url} ({seconds:.1f}s)")
+        extra = [f"--aspect={aspect}"] if aspect else []
+        if script:
+            sf = cache / f"{key}.steps.json"
+            sf.write_text(sj, encoding="utf-8")
+            extra.append(f"--script={sf}")
         p = subprocess.run(["node", str(ROOT / "renderer" / "browser.mjs"), url, str(mp4), f"--seconds={seconds:.2f}",
-                            f"--device={device}"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+                            f"--device={device}", *extra], capture_output=True, text=True, encoding="utf-8", errors="replace")
         if p.returncode != 0:
             raise RuntimeError(f"recording {url} failed:\n{(p.stderr or p.stdout)[-1500:]}")
         meta.write_text(p.stdout.strip().splitlines()[-1], encoding="utf-8")
@@ -50,7 +77,7 @@ def prepare(props: dict, job: Path, media: Path) -> list[str]:
         try:
             if g["kind"] == "browser" and not g.get("src"):
                 seconds = g.get("frames", 4 * fps) / fps + 1.0
-                mp4, meta = record_site(g["url"], seconds)
+                mp4, meta = record_site(g["url"], seconds, script=g.get("script"), aspect=g.get("aspect"))
                 name = f"browser_{mp4.stem}.mp4"
                 if not (media / name).exists():
                     shutil.copy(mp4, media / name)
