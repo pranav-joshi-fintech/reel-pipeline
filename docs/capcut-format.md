@@ -54,3 +54,16 @@ See capcut-plan.md step 3 (`root_meta_info.json`).
 ## Still to capture by diffing
 Keyframes, transitions, masks, filters/adjustments (`hsl` and adjust materials), stickers, SFX from the library, and
 canvas blur background.
+
+## Asset catalogue (`python -m director.capcut_catalogue` → .cache/capcut_catalogue.json)
+The user's drafts already contain working examples (with full JSON) of:
+- **transitions:** Black Fade, Left, Slide, Blur, Superimpose
+- **text/clip animations:** Fade In/Out, Slide Up/Down, Blur, Flip Verbatim, Font Change
+- **video effects:** Blur, Edge Glow, Exposure, Black Noise, Paused, Pile Together, Fireworks
+- **masks:** Rectangle (plus adjust_masks)
+- **library SFX:** a "Pop Message" sound
+- **sticker:** a pause button
+- **text templates:** 3
+
+So their JSON can be copied as templates instead of diffing. Only keyframes still need a diff.
+"*" (not in cache) may be a false negative: check how the cache folders are named before trusting it.
